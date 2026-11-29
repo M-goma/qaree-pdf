@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:pdfrx/pdfrx.dart';
 
+import 'package:share_plus/share_plus.dart';
+
+import '../editor/editor_screen.dart';
 import '../main.dart';
 import 'pro_screen.dart';
 
@@ -107,6 +110,40 @@ class _ViewerScreenState extends State<ViewerScreen> {
     );
   }
 
+  Future<void> _share() async {
+    await SharePlus.instance.share(ShareParams(
+      files: [XFile(widget.path, mimeType: 'application/pdf')],
+      fileNameOverrides: [widget.name],
+    ));
+  }
+
+  Future<void> _openEditor() async {
+    if (!requirePro(context)) return;
+    final result = await Navigator.of(context).push<(String, String)>(
+      MaterialPageRoute(
+        builder: (_) => EditorScreen(
+            path: widget.path, name: widget.name, initialPage: _page - 1),
+      ),
+    );
+    if (result == null || !mounted) return;
+    final (path, name) = result;
+    final messenger = ScaffoldMessenger.of(context);
+    Navigator.of(context).pushReplacement(MaterialPageRoute(
+      builder: (_) => ViewerScreen(path: path, name: name),
+    ));
+    messenger.showSnackBar(SnackBar(
+      content: Text('تم حفظ «$name»'),
+      duration: const Duration(seconds: 6),
+      action: SnackBarAction(
+        label: 'مشاركة',
+        onPressed: () => SharePlus.instance.share(ShareParams(
+          files: [XFile(path, mimeType: 'application/pdf')],
+          fileNameOverrides: [name],
+        )),
+      ),
+    ));
+  }
+
   PreferredSizeWidget _buildAppBar() {
     if (_searching) {
       final total = _searcher.matches.length;
@@ -157,6 +194,11 @@ class _ViewerScreenState extends State<ViewerScreen> {
       title: Text(widget.name, maxLines: 1, overflow: TextOverflow.ellipsis),
       actions: [
         IconButton(
+          tooltip: 'تعديل وتوقيع',
+          icon: const Icon(Icons.draw),
+          onPressed: _openEditor,
+        ),
+        IconButton(
           tooltip: 'بحث',
           icon: const Icon(Icons.search),
           onPressed: () {
@@ -181,8 +223,10 @@ class _ViewerScreenState extends State<ViewerScreen> {
           onSelected: (v) {
             if (v == 'goto') _goToPageDialog();
             if (v == 'marks') _showBookmarks();
+            if (v == 'share') _share();
           },
           itemBuilder: (_) => const [
+            PopupMenuItem(value: 'share', child: Text('مشاركة الملف')),
             PopupMenuItem(value: 'goto', child: Text('الانتقال إلى صفحة')),
             PopupMenuItem(value: 'marks', child: Text('العلامات المرجعية')),
           ],

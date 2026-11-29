@@ -186,7 +186,7 @@ class _ProBanner extends StatelessWidget {
                     Text('النسخة الكاملة مدى الحياة',
                         style: Theme.of(context).textTheme.titleSmall),
                     Text(
-                        'البحث، الوضع الليلي، العلامات المرجعية — بدفعة واحدة ${purchases.priceLabel}'),
+                        'التوقيع، التعديل، البحث، الوضع الليلي — بدفعة واحدة ${purchases.priceLabel}'),
                   ],
                 ),
               ),

@@ -31,6 +31,19 @@ class LocalLibrary {
     return target.path;
   }
 
+  /// مسار لملف جديد داخل مجلد التطبيق (يضيف رقمًا لو الاسم مستخدم)
+  static Future<String> newPath(String name) async {
+    final dir = await _dir();
+    final safe = name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+    var f = File('${dir.path}/$safe');
+    var n = 2;
+    while (f.existsSync()) {
+      f = File('${dir.path}/${safe.replaceAll('.pdf', '')} $n.pdf');
+      n++;
+    }
+    return f.path;
+  }
+
   static Future<void> remove(String path) async {
     await prefs.removeRecent(path);
     final dir = await _dir();

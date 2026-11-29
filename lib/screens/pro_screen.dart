@@ -18,6 +18,8 @@ class ProScreen extends StatelessWidget {
   const ProScreen({super.key});
 
   static const _features = [
+    (Icons.draw, 'التوقيع الإلكتروني', 'وقّع العقود والنماذج من موبايلك'),
+    (Icons.edit_note, 'التعديل على الملف', 'أضف نصًا، ارسم، وظلّل، ثم شارك'),
     (Icons.search, 'البحث داخل الملف', 'اعثر على أي كلمة فورًا'),
     (Icons.dark_mode, 'الوضع الليلي', 'قراءة مريحة للعين في الظلام'),
     (Icons.bookmark, 'العلامات المرجعية', 'احفظ الصفحات المهمة وارجع لها'),

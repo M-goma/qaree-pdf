@@ -1,0 +1,598 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:material_ui/material_ui.dart';
+import 'package:pdfrx/pdfrx.dart';
+
+import '../main.dart';
+import '../services/local_library.dart';
+import 'annotations.dart';
+import 'pdf_exporter.dart';
+import 'signature_pad.dart';
+import 'signature_store.dart';
+
+enum _Tool { move, pen, highlight }
+
+/// شاشة التعديل والتوقيع
+class EditorScreen extends StatefulWidget {
+  const EditorScreen(
+      {super.key, required this.path, required this.name, this.initialPage = 0});
+  final String path;
+  final String name;
+  final int initialPage; // يبدأ من 0
+
+  @override
+  State<EditorScreen> createState() => _EditorScreenState();
+}
+
+class _EditorScreenState extends State<EditorScreen> {
+  PdfDocument? _doc;
+  String? _error;
+  late int _page = widget.initialPage;
+  final Map<int, List<Annot>> _annots = {};
+  final Map<int, ui.Image> _pageImages = {};
+
+  _Tool _tool = _Tool.move;
+  Color _color = const Color(0xFF0D47A1);
+  BoxAnnot? _selected;
+  InkAnnot? _drawing;
+  Offset _lastFocal = Offset.zero;
+  double _lastScale = 1;
+  Size _canvas = Size.zero;
+  bool _saving = false;
+
+  static const _colors = [
+    Color(0xFF0D47A1),
+    Colors.black,
+    Color(0xFFD32F2F),
+    Color(0xFF2E7D32),
+    Color(0xFFFFEB3B),
+  ];
+
+  List<Annot> get _list => _annots.putIfAbsent(_page, () => []);
+  bool get _hasEdits => _annots.values.any((l) => l.isNotEmpty);
+
+  @override
+  void initState() {
+    super.initState();
+    _open();
+  }
+
+  Future<void> _open() async {
+    try {
+      final d = await PdfDocument.openFile(widget.path);
+      setState(() {
+        _doc = d;
+        _page = _page.clamp(0, d.pages.length - 1);
+      });
+    } catch (e) {
+      setState(() => _error = 'تعذّر فتح الملف للتعديل');
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final i in _pageImages.values) {
+      i.dispose();
+    }
+    _doc?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _ensurePageImage(int index, double width) async {
+    if (_pageImages.containsKey(index) || _doc == null) return;
+    final p = _doc!.pages[index];
+    final w = width * MediaQuery.of(context).devicePixelRatio;
+    final r = await p.render(
+        fullWidth: w,
+        fullHeight: w * p.height / p.width,
+        backgroundColor: 0xFFFFFFFF);
+    if (r == null) return;
+    final im = await r.createImage();
+    r.dispose();
+    if (!mounted) return im.dispose();
+    setState(() => _pageImages[index] = im);
+  }
+
+  // ---------- اللمس ----------
+  Offset _norm(Offset p) => Offset(p.dx / _canvas.width, p.dy / _canvas.height);
+
+  BoxAnnot? _hit(Offset local) {
+    for (final a in _list.reversed) {
+      if (a is BoxAnnot && a.rect(_canvas).inflate(12).contains(local)) return a;
+    }
+    return null;
+  }
+
+  void _onScaleStart(ScaleStartDetails d) {
+    _lastFocal = d.localFocalPoint;
+    _lastScale = 1;
+    if (_tool == _Tool.move) {
+      setState(() => _selected = _hit(d.localFocalPoint) ?? _selected);
+      return;
+    }
+    if (d.pointerCount > 1) return;
+    final ink = InkAnnot(
+      color: _color,
+      width: _tool == _Tool.highlight ? 0.025 : 0.004,
+      highlight: _tool == _Tool.highlight,
+    )..points.add(_norm(d.localFocalPoint));
+    setState(() {
+      _drawing = ink;
+      _list.add(ink);
+    });
+  }
+
+  void _onScaleUpdate(ScaleUpdateDetails d) {
+    if (_tool == _Tool.move) {
+      final s = _selected;
+      if (s == null) return;
+      final delta = d.localFocalPoint - _lastFocal;
+      _lastFocal = d.localFocalPoint;
+      setState(() {
+        s.pos += Offset(delta.dx / _canvas.width, delta.dy / _canvas.height);
+        if (d.pointerCount > 1 && d.scale != _lastScale) {
+          s.scaleBy(d.scale / _lastScale);
+          _lastScale = d.scale;
+        }
+      });
+      return;
+    }
+    if (_drawing != null && d.pointerCount == 1) {
+      setState(() => _drawing!.points.add(_norm(d.localFocalPoint)));
+    }
+  }
+
+  void _onTapUp(TapUpDetails d) {
+    if (_tool != _Tool.move) return;
+    setState(() => _selected = _hit(d.localPosition));
+  }
+
+  // ---------- الأدوات ----------
+  Future<String?> _askText([String initial = '']) {
+    final c = TextEditingController(text: initial);
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('أضف نصًا'),
+        content: TextField(
+          controller: c,
+          autofocus: true,
+          maxLines: 3,
+          minLines: 1,
+          decoration: const InputDecoration(hintText: 'اكتب هنا...'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, c.text.trim()),
+              child: const Text('تم')),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _addText() async {
+    final t = await _askText();
+    if (t == null || t.isEmpty) return;
+    final a = TextAnnot(const Offset(.3, .45), text: t, color: _color);
+    setState(() {
+      _list.add(a);
+      _selected = a;
+      _tool = _Tool.move;
+    });
+  }
+
+  Future<void> _addSignature() async {
+    final file = await showModalBottomSheet<File>(
+      context: context,
+      showDragHandle: true,
+      builder: (_) => const _SignaturePicker(),
+    );
+    if (file == null) return;
+    final image = await SignatureStore.load(file);
+    final a = ImageAnnot(const Offset(.55, .75), image: image);
+    setState(() {
+      _list.add(a);
+      _selected = a;
+      _tool = _Tool.move;
+    });
+  }
+
+  void _undo() {
+    if (_list.isEmpty) return;
+    setState(() {
+      final last = _list.removeLast();
+      if (last == _selected) _selected = null;
+    });
+  }
+
+  void _deleteSelected() {
+    setState(() {
+      _list.remove(_selected);
+      _selected = null;
+    });
+  }
+
+  Future<void> _save() async {
+    if (!_hasEdits) {
+      Navigator.pop(context);
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _selected = null;
+    });
+    try {
+      final signed = _annots.values.expand((l) => l).any((a) => a is ImageAnnot);
+      final base = widget.name.replaceAll(RegExp(r'\.pdf$', caseSensitive: false), '');
+      final name = '$base (${signed ? 'موقّع' : 'معدّل'}).pdf';
+      final out = await LocalLibrary.newPath(name);
+      await PdfExporter.export(sourcePath: widget.path, annots: _annots, outPath: out);
+      await prefs.touchRecent(out, name, _page + 1);
+      if (mounted) Navigator.pop(context, (out, name));
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذّر حفظ الملف. حاول مرة أخرى.')),
+      );
+    }
+  }
+
+  Future<bool> _confirmDiscard() async {
+    if (!_hasEdits) return true;
+    final r = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('الخروج بدون حفظ؟'),
+        content: const Text('ستضيع التعديلات التي لم تحفظها.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false), child: const Text('رجوع')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('خروج بدون حفظ')),
+        ],
+      ),
+    );
+    return r ?? false;
+  }
+
+  // ---------- الواجهة ----------
+  @override
+  Widget build(BuildContext context) {
+    final doc = _doc;
+    return PopScope(
+      canPop: !_hasEdits || _saving,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        if (await _confirmDiscard() && context.mounted) {
+          _annots.clear();
+          Navigator.pop(context);
+        }
+      },
+      child: Scaffold(
+        backgroundColor: Colors.grey.shade300,
+        appBar: AppBar(
+          title: const Text('تعديل وتوقيع'),
+          actions: [
+            IconButton(
+                tooltip: 'تراجع',
+                icon: const Icon(Icons.undo),
+                onPressed: _list.isEmpty ? null : _undo),
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 8),
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: Theme.of(context).colorScheme.primary,
+                  foregroundColor: Theme.of(context).colorScheme.onPrimary,
+                ),
+                onPressed: _saving || doc == null ? null : _save,
+                icon: const Icon(Icons.save),
+                label: const Text('حفظ'),
+              ),
+            ),
+          ],
+        ),
+        body: _error != null
+            ? Center(child: Text(_error!))
+            : doc == null || _saving
+                ? Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const CircularProgressIndicator(),
+                        if (_saving) ...[
+                          const SizedBox(height: 16),
+                          const Text('جارٍ حفظ الملف...'),
+                        ],
+                      ],
+                    ),
+                  )
+                : Column(
+                    children: [
+                      Expanded(child: _buildPage(doc)),
+                      if (_selected != null) _selectionBar(),
+                      _toolbar(doc),
+                    ],
+                  ),
+      ),
+    );
+  }
+
+  Widget _buildPage(PdfDocument doc) {
+    final p = doc.pages[_page];
+    return LayoutBuilder(builder: (context, cons) {
+      final avail = Size(cons.maxWidth - 24, cons.maxHeight - 24);
+      final ratio = p.width / p.height;
+      var w = avail.width, h = w / ratio;
+      if (h > avail.height) {
+        h = avail.height;
+        w = h * ratio;
+      }
+      _canvas = Size(w, h);
+      _ensurePageImage(_page, w);
+      final image = _pageImages[_page];
+      return Center(
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: Container(
+            width: w,
+            height: h,
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              boxShadow: [BoxShadow(blurRadius: 6, color: Colors.black26)],
+            ),
+            child: GestureDetector(
+              onScaleStart: _onScaleStart,
+              onScaleUpdate: _onScaleUpdate,
+              onScaleEnd: (_) => _drawing = null,
+              onTapUp: _onTapUp,
+              child: CustomPaint(
+                size: Size(w, h),
+                painter: _PagePainter(image, _list, _selected),
+              ),
+            ),
+          ),
+        ),
+      );
+    });
+  }
+
+  Widget _selectionBar() {
+    final s = _selected!;
+    return Material(
+      color: Theme.of(context).colorScheme.secondaryContainer,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          IconButton(
+              tooltip: 'تصغير',
+              icon: const Icon(Icons.remove_circle_outline),
+              onPressed: () => setState(() => s.scaleBy(0.85))),
+          IconButton(
+              tooltip: 'تكبير',
+              icon: const Icon(Icons.add_circle_outline),
+              onPressed: () => setState(() => s.scaleBy(1.18))),
+          if (s is TextAnnot)
+            IconButton(
+              tooltip: 'تعديل النص',
+              icon: const Icon(Icons.edit),
+              onPressed: () async {
+                final t = await _askText(s.text);
+                if (t != null && t.isNotEmpty) setState(() => s.text = t);
+              },
+            ),
+          IconButton(
+              tooltip: 'حذف',
+              icon: const Icon(Icons.delete, color: Color(0xFFD32F2F)),
+              onPressed: _deleteSelected),
+          const Text('اسحب للتحريك • إصبعان للتكبير'),
+        ],
+      ),
+    );
+  }
+
+  Widget _toolbar(PdfDocument doc) {
+    Widget tool(IconData icon, String label, VoidCallback onTap, bool active) =>
+        Expanded(
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon,
+                      color: active ? Theme.of(context).colorScheme.primary : null),
+                  Text(label,
+                      style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: active ? FontWeight.bold : null)),
+                ],
+              ),
+            ),
+          ),
+        );
+
+    return Material(
+      elevation: 8,
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                tool(Icons.draw, 'توقيع', _addSignature, false),
+                tool(Icons.text_fields, 'نص', _addText, false),
+                tool(Icons.edit, 'قلم', () => setState(() {
+                      _tool = _Tool.pen;
+                      _selected = null;
+                    }), _tool == _Tool.pen),
+                tool(Icons.border_color, 'تظليل', () => setState(() {
+                      _tool = _Tool.highlight;
+                      _selected = null;
+                      if (_color != const Color(0xFFFFEB3B)) {
+                        _color = const Color(0xFFFFEB3B);
+                      }
+                    }), _tool == _Tool.highlight),
+                tool(Icons.open_with, 'تحريك', () => setState(() => _tool = _Tool.move),
+                    _tool == _Tool.move),
+              ],
+            ),
+            Row(
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.chevron_right),
+                  onPressed: _page > 0
+                      ? () => setState(() {
+                            _page--;
+                            _selected = null;
+                          })
+                      : null,
+                ),
+                Text('${_page + 1} / ${doc.pages.length}',
+                    textDirection: TextDirection.ltr),
+                IconButton(
+                  icon: const Icon(Icons.chevron_left),
+                  onPressed: _page < doc.pages.length - 1
+                      ? () => setState(() {
+                            _page++;
+                            _selected = null;
+                          })
+                      : null,
+                ),
+                const Spacer(),
+                for (final c in _colors)
+                  GestureDetector(
+                    onTap: () => setState(() {
+                      _color = c;
+                      final s = _selected;
+                      if (s is TextAnnot) s.color = c;
+                    }),
+                    child: Container(
+                      margin: const EdgeInsets.symmetric(horizontal: 4),
+                      width: 26,
+                      height: 26,
+                      decoration: BoxDecoration(
+                        color: c,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                            color: _color == c ? Colors.amber : Colors.black12,
+                            width: _color == c ? 3 : 1),
+                      ),
+                    ),
+                  ),
+                const SizedBox(width: 12),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PagePainter extends CustomPainter {
+  _PagePainter(this.image, this.annots, this.selected);
+  final ui.Image? image;
+  final List<Annot> annots;
+  final BoxAnnot? selected;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final im = image;
+    if (im != null) {
+      canvas.drawImageRect(
+        im,
+        Rect.fromLTWH(0, 0, im.width.toDouble(), im.height.toDouble()),
+        Offset.zero & size,
+        Paint()..filterQuality = FilterQuality.medium,
+      );
+    }
+    paintAnnots(canvas, size, annots, selected: selected);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => true;
+}
+
+/// قائمة التوقيعات المحفوظة + إضافة توقيع جديد
+class _SignaturePicker extends StatefulWidget {
+  const _SignaturePicker();
+
+  @override
+  State<_SignaturePicker> createState() => _SignaturePickerState();
+}
+
+class _SignaturePickerState extends State<_SignaturePicker> {
+  List<File>? _files;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final f = await SignatureStore.list();
+    if (mounted) setState(() => _files = f);
+  }
+
+  Future<void> _new() async {
+    final png = await Navigator.of(context).push<dynamic>(
+      MaterialPageRoute(builder: (_) => const SignaturePadScreen()),
+    );
+    if (png == null) return;
+    final f = await SignatureStore.save(png);
+    if (mounted) Navigator.pop(context, f);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final files = _files;
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('اختر توقيعك', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 12),
+            if (files == null)
+              const Center(child: CircularProgressIndicator())
+            else
+              for (final f in files)
+                Card(
+                  child: ListTile(
+                    title: SizedBox(
+                      height: 56,
+                      child: Image.file(f, fit: BoxFit.contain, alignment: Alignment.centerRight),
+                    ),
+                    onTap: () => Navigator.pop(context, f),
+                    trailing: IconButton(
+                      tooltip: 'حذف التوقيع',
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: () async {
+                        await SignatureStore.delete(f);
+                        _load();
+                      },
+                    ),
+                  ),
+                ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+              onPressed: _new,
+              icon: const Icon(Icons.add),
+              label: const Text('رسم توقيع جديد'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
