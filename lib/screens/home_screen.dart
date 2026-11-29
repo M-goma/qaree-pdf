@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
@@ -159,14 +160,77 @@ class _HomeScreenState extends State<HomeScreen> {
       await prefs.touchRecent(path, name, 1);
       if (!mounted) return;
       Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => ViewerScreen(path: path, name: name),
-        ),
+        MaterialPageRoute(builder: (_) => ViewerScreen(path: path, name: name)),
       );
+    } on ScannerUnavailable catch (e) {
+      messenger.hideCurrentSnackBar();
+      if (mounted) await _cameraFallback(e.details);
     } on PdfToolException catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(e.message)));
     }
   }
+
+  /// بديل مضمون: التصوير بكاميرا الموبايل العادية ثم تحسين الصورة وتحويلها PDF
+  Future<void> _cameraFallback(String details) async {
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: const Icon(Icons.photo_camera, size: 40),
+        title: const Text('نصوّر بالكاميرا العادية؟'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'الماسح المتقدم من Google غير متاح على جهازك الآن.\n'
+              'يمكنك تصوير الأوراق بالكاميرا، وسيحسّن التطبيق وضوحها ويحوّلها إلى PDF.',
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 12),
+            SelectableText(
+              'تفاصيل للدعم: $details',
+              textDirection: TextDirection.ltr,
+              style: TextStyle(fontSize: 11, color: Theme.of(ctx).colorScheme.outline),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton.icon(
+            onPressed: () => Navigator.pop(ctx, true),
+            icon: const Icon(Icons.photo_camera),
+            label: const Text('تصوير'),
+          ),
+        ],
+      ),
+    );
+    if (go != true || !mounted) return;
+    final picker = ImagePicker();
+    final shots = <String>[];
+    while (mounted) {
+      final x = await picker.pickImage(source: ImageSource.camera, imageQuality: 92);
+      if (x == null) break;
+      shots.add(x.path);
+      if (!mounted) return;
+      final more = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text('تم تصوير ${shots.length} ${shots.length == 1 ? 'صفحة' : 'صفحات'}'),
+          content: const Text('هل تريد تصوير صفحة أخرى؟'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إنهاء وحفظ')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('صفحة أخرى')),
+          ],
+        ),
+      );
+      if (more != true) break;
+    }
+    if (shots.isEmpty || !mounted) return;
+    await _runTool(
+      () => PdfTools.imagesToPdf(shots, enhance: true, prefix: 'مسح ضوئي'),
+      'جارٍ تحسين الصور وتحويلها إلى PDF...',
+    );
+  }
+
 
   /// صور من المعرض ← PDF: مجاني للجميع
   Future<void> _images() async {

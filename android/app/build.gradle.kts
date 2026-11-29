@@ -51,6 +51,10 @@ android {
         release {
             // ملف أصغر للرفع: بدون ملفات تصحيح الأخطاء
             ndk { debugSymbolLevel = "NONE" }
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
             signingConfig = if (keystorePropertiesFile.exists())
                 signingConfigs.getByName("release")
             else

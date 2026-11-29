@@ -50,10 +50,21 @@ class MainActivity : FlutterActivity() {
     private fun setupScanner(flutterEngine: FlutterEngine) {
         scanChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "qaree/scanner").also {
             it.setMethodCallHandler { call, result ->
-                if (call.method == "scan") startScan(result) else result.notImplemented()
+                if (call.method == "scan") {
+                    try {
+                        startScan(result)
+                    } catch (e: Throwable) {
+                        scanResult = null
+                        result.error("start", describe(e), android.util.Log.getStackTraceString(e).take(1500))
+                    }
+                } else result.notImplemented()
             }
         }
     }
+
+    private fun describe(e: Throwable): String =
+        e.javaClass.simpleName + (e.message?.let { ": $it" } ?: "") +
+            (e.cause?.let { " ← " + it.javaClass.simpleName + (it.message?.let { m -> ": $m" } ?: "") } ?: "")
 
     private fun startScan(result: MethodChannel.Result) {
         if (scanResult != null) {
@@ -103,7 +114,7 @@ class MainActivity : FlutterActivity() {
             }
             .addOnFailureListener { e ->
                 modules.unregisterListener(listener)
-                result.error("install", e.message ?: e.toString(), null)
+                result.error("install", describe(e), null)
             }
     }
 
@@ -115,10 +126,10 @@ class MainActivity : FlutterActivity() {
                     startIntentSenderForResult(sender, scanRequest, null, 0, 0, 0)
                 } catch (e: Exception) {
                     scanResult = null
-                    result.error("start", e.message ?: e.toString(), null)
+                    result.error("start", describe(e), null)
                 }
             }
-            .addOnFailureListener { e -> result.error("start", e.message ?: e.toString(), null) }
+            .addOnFailureListener { e -> result.error("start", describe(e), null) }
     }
 
     @Deprecated("Deprecated in Java")
@@ -146,7 +157,7 @@ class MainActivity : FlutterActivity() {
             }
             r.success(out.absolutePath)
         } catch (e: Exception) {
-            r.error("result", e.message ?: e.toString(), null)
+            r.error("result", describe(e), null)
         }
     }
 

@@ -7,6 +7,12 @@ import 'package:pdfrx/pdfrx.dart';
 
 import 'local_library.dart';
 
+/// الماسح المتقدم من Google غير متاح على هذا الجهاز (نعرض بديل الكاميرا)
+class ScannerUnavailable implements Exception {
+  ScannerUnavailable(this.details);
+  final String details;
+}
+
 class PdfToolException implements Exception {
   PdfToolException(this.message);
   final String message;
@@ -46,10 +52,9 @@ class PdfTools {
       } catch (_) {}
       return (out, out.split('/').last);
     } on PlatformException catch (e) {
-      throw PdfToolException(
-        'تعذّر تشغيل الماسح الضوئي: ${e.message ?? e.code}\n'
-        'جرّب تحديث «خدمات Google Play» من المتجر، أو استخدم «صور إلى PDF».',
-      );
+      throw ScannerUnavailable('${e.code}: ${e.message ?? '-'}');
+    } on MissingPluginException catch (e) {
+      throw ScannerUnavailable('missing: ${e.message ?? '-'}');
     } finally {
       _scanChannel.setMethodCallHandler(null);
     }
@@ -59,13 +64,16 @@ class PdfTools {
   static Future<(String, String)> imagesToPdf(
     List<String> paths, {
     String? outPath,
+    bool enhance = false,
+    String prefix = 'صور',
   }) async {
     if (paths.isEmpty) throw PdfToolException('لم تُختر أي صورة');
     final pages = <PdfPage>[];
     final docs = <PdfDocument>[];
     try {
       for (var i = 0; i < paths.length; i++) {
-        final prepared = await Isolate.run(() => _prepareImage(paths[i]));
+        final path = paths[i];
+        final prepared = await Isolate.run(() => _prepareImage(path, enhance));
         if (prepared == null) {
           throw PdfToolException('لا يمكن قراءة الصورة رقم ${i + 1}');
         }
@@ -80,7 +88,7 @@ class PdfTools {
         docs.add(d);
         pages.add(d.pages.first);
       }
-      final name = 'صور ${_stamp()}.pdf';
+      final name = '$prefix ${_stamp()}.pdf';
       final out = outPath ?? await LocalLibrary.newPath(name);
       await _write(pages, out, docs);
       return (out, out.split('/').last);
@@ -161,7 +169,7 @@ class PdfTools {
 }
 
 /// يعمل في خيط منفصل حتى لا تتجمد الشاشة: يقرأ الصورة، يصحح اتجاهها، ويصغّرها
-(Uint8List, int, int)? _prepareImage(String path) {
+(Uint8List, int, int)? _prepareImage(String path, bool enhance) {
   final decoded = img.decodeImage(File(path).readAsBytesSync());
   if (decoded == null) return null;
   var im = img.bakeOrientation(decoded);
@@ -170,6 +178,10 @@ class PdfTools {
     im = im.width >= im.height
         ? img.copyResize(im, width: maxSide)
         : img.copyResize(im, height: maxSide);
+  }
+  if (enhance) {
+    // تحسين صورة الورقة: تباين أعلى وخلفية أفتح ليصبح الكلام أوضح
+    im = img.adjustColor(im, contrast: 1.3, brightness: 1.08, saturation: 0.85);
   }
   return (img.encodeJpg(im, quality: 85), im.width, im.height);
 }
