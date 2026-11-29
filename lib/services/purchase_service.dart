@@ -14,7 +14,7 @@ class PurchaseService extends ChangeNotifier {
   PurchaseService(this._prefs);
 
   final AppPrefs _prefs;
-  final InAppPurchase _iap = InAppPurchase.instance;
+  late final InAppPurchase _iap = InAppPurchase.instance;
   StreamSubscription<List<PurchaseDetails>>? _sub;
 
   bool available = false;

@@ -7,7 +7,9 @@ import 'package:flutter/services.dart';
 import '../main.dart';
 import '../services/local_library.dart';
 import '../services/prefs.dart';
+import '../services/update_service.dart';
 import 'pro_screen.dart';
+import 'settings_screen.dart';
 import 'viewer_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -30,6 +32,7 @@ class _HomeScreenState extends State<HomeScreen> {
       }
     });
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      UpdateService.silentCheck(ScaffoldMessenger.of(context));
       try {
         final path = await _channel.invokeMethod<String>('getInitialFile');
         if (path != null) _openExternal(path);
@@ -89,6 +92,12 @@ class _HomeScreenState extends State<HomeScreen> {
                   color: prefs.isPro ? Colors.amber : null,
                 ),
                 onPressed: () => openProScreen(context),
+              ),
+              IconButton(
+                tooltip: 'الإعدادات',
+                icon: const Icon(Icons.settings_outlined),
+                onPressed: () => Navigator.push(context,
+                    MaterialPageRoute(builder: (_) => const SettingsScreen())),
               ),
             ],
           ),

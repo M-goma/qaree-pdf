@@ -97,6 +97,11 @@ class AppPrefs extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> clearRecent() async {
+    await _sp.remove(_kRecent);
+    notifyListeners();
+  }
+
   Future<void> removeRecent(String path) async {
     final raw = _sp.getStringList(_kRecent) ?? [];
     raw.removeWhere((s) =>
