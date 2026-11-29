@@ -123,7 +123,16 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _scan() async {
     final messenger = ScaffoldMessenger.of(context);
     try {
-      final r = await PdfTools.scan();
+      var shown = false;
+      final r = await PdfTools.scan(onDownloading: (pct) {
+        if (shown) return;
+        shown = true;
+        messenger.showSnackBar(const SnackBar(
+          duration: Duration(seconds: 20),
+          content: Text('جارٍ تجهيز الماسح الضوئي لأول مرة من Google... لحظات وتفتح الكاميرا'),
+        ));
+      });
+      messenger.hideCurrentSnackBar();
       if (r == null || !mounted) return;
       final (path, name) = r;
       await prefs.touchRecent(path, name, 1);

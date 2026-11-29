@@ -1,5 +1,6 @@
 package com.qareepdf.qaree_pdf
 
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -8,6 +9,14 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import com.google.android.gms.common.moduleinstall.InstallStatusListener
+import com.google.android.gms.common.moduleinstall.ModuleInstall
+import com.google.android.gms.common.moduleinstall.ModuleInstallRequest
+import com.google.android.gms.common.moduleinstall.ModuleInstallStatusUpdate
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanner
+import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 
 /**
  * يستقبل ملفات PDF المفتوحة من تطبيقات أخرى (واتساب، البريد، مدير الملفات)
@@ -17,10 +26,14 @@ class MainActivity : FlutterActivity() {
     private val channelName = "qaree/intent"
     private var channel: MethodChannel? = null
     private var initialPath: String? = null
+    private var scanChannel: MethodChannel? = null
+    private var scanResult: MethodChannel.Result? = null
+    private val scanRequest = 0x5CA7
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         initialPath = extractPdf(intent)
+        setupScanner(flutterEngine)
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName).also {
             it.setMethodCallHandler { call, result ->
                 if (call.method == "getInitialFile") {
@@ -30,6 +43,110 @@ class MainActivity : FlutterActivity() {
                     result.notImplemented()
                 }
             }
+        }
+    }
+
+    // ---------------- الماسح الضوئي ----------------
+    private fun setupScanner(flutterEngine: FlutterEngine) {
+        scanChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "qaree/scanner").also {
+            it.setMethodCallHandler { call, result ->
+                if (call.method == "scan") startScan(result) else result.notImplemented()
+            }
+        }
+    }
+
+    private fun startScan(result: MethodChannel.Result) {
+        if (scanResult != null) {
+            result.error("busy", "الماسح يعمل بالفعل", null)
+            return
+        }
+        val options = GmsDocumentScannerOptions.Builder()
+            .setGalleryImportAllowed(true)
+            .setPageLimit(50)
+            .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_PDF)
+            .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
+            .build()
+        val scanner = GmsDocumentScanning.getClient(options)
+        val modules = ModuleInstall.getClient(this)
+
+        // أول مرة: تُحمَّل إضافة الماسح داخل خدمات Google Play، فننتظرها ثم نفتح الكاميرا
+        val listener = object : InstallStatusListener {
+            override fun onInstallStatusUpdated(update: ModuleInstallStatusUpdate) {
+                when (update.installState) {
+                    ModuleInstallStatusUpdate.InstallState.STATE_COMPLETED -> {
+                        modules.unregisterListener(this)
+                        launchScanner(scanner, result)
+                    }
+                    ModuleInstallStatusUpdate.InstallState.STATE_FAILED,
+                    ModuleInstallStatusUpdate.InstallState.STATE_CANCELED -> {
+                        modules.unregisterListener(this)
+                        result.error("install", "تعذّر تحميل الماسح من خدمات Google Play (رمز ${update.errorCode})", null)
+                    }
+                    else -> {
+                        val p = update.progressInfo
+                        val pct = if (p != null && p.totalBytesToDownload > 0)
+                            (p.bytesDownloaded * 100 / p.totalBytesToDownload).toInt() else -1
+                        scanChannel?.invokeMethod("downloading", pct)
+                    }
+                }
+            }
+        }
+        val request = ModuleInstallRequest.newBuilder().addApi(scanner).setListener(listener).build()
+        modules.installModules(request)
+            .addOnSuccessListener { response ->
+                if (response.areModulesAlreadyInstalled()) {
+                    modules.unregisterListener(listener)
+                    launchScanner(scanner, result)
+                } else {
+                    scanChannel?.invokeMethod("downloading", -1)
+                }
+            }
+            .addOnFailureListener { e ->
+                modules.unregisterListener(listener)
+                result.error("install", e.message ?: e.toString(), null)
+            }
+    }
+
+    private fun launchScanner(scanner: GmsDocumentScanner, result: MethodChannel.Result) {
+        scanner.getStartScanIntent(this)
+            .addOnSuccessListener { sender ->
+                try {
+                    scanResult = result
+                    startIntentSenderForResult(sender, scanRequest, null, 0, 0, 0)
+                } catch (e: Exception) {
+                    scanResult = null
+                    result.error("start", e.message ?: e.toString(), null)
+                }
+            }
+            .addOnFailureListener { e -> result.error("start", e.message ?: e.toString(), null) }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != scanRequest) {
+            super.onActivityResult(requestCode, resultCode, data)
+            return
+        }
+        val r = scanResult ?: return
+        scanResult = null
+        if (resultCode != Activity.RESULT_OK) {
+            r.success(null) // ألغى المستخدم
+            return
+        }
+        try {
+            val uri = GmsDocumentScanningResult.fromActivityResultIntent(data)?.pdf?.uri
+            if (uri == null) {
+                r.error("result", "لم يُرجع الماسح ملفًا", null)
+                return
+            }
+            val dir = File(cacheDir, "scans").apply { mkdirs() }
+            val out = File(dir, "scan_${System.currentTimeMillis()}.pdf")
+            contentResolver.openInputStream(uri)?.use { input ->
+                out.outputStream().use { input.copyTo(it) }
+            }
+            r.success(out.absolutePath)
+        } catch (e: Exception) {
+            r.error("result", e.message ?: e.toString(), null)
         }
     }
 

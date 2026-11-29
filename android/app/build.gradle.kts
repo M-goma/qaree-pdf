@@ -68,3 +68,10 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // الماسح الضوئي من Google (القص التلقائي وتحسين الصورة)
+    implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0")
+    // لتحميل إضافة الماسح من خدمات Google Play عند أول استخدام
+    implementation("com.google.android.gms:play-services-base:18.5.0")
+}

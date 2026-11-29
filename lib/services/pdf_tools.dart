@@ -1,8 +1,7 @@
 import 'dart:io';
 import 'dart:isolate';
-import 'dart:typed_data';
 
-import 'package:google_mlkit_document_scanner/google_mlkit_document_scanner.dart';
+import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
 import 'package:pdfrx/pdfrx.dart';
 
@@ -23,35 +22,31 @@ String _stamp() {
 
 /// أدوات إنشاء ملفات PDF جديدة: الماسح الضوئي، الصور، والدمج
 class PdfTools {
+  static const _scanChannel = MethodChannel('qaree/scanner');
+
   /// الماسح الضوئي من Google (يقص الورقة ويعدّل الإضاءة تلقائيًا)
+  /// [onDownloading]: يُستدعى أول مرة أثناء تحميل الإضافة من Google (النسبة أو -1)
   /// يعيد (المسار، الاسم) أو null لو ألغى المستخدم
-  static Future<(String, String)?> scan() async {
-    final scanner = DocumentScanner(
-      options: DocumentScannerOptions(
-        documentFormats: const {DocumentFormat.pdf},
-        mode: ScannerMode.full,
-        pageLimit: 50,
-        isGalleryImport: true,
-      ),
-    );
+  static Future<(String, String)?> scan({void Function(int percent)? onDownloading}) async {
+    _scanChannel.setMethodCallHandler((call) async {
+      if (call.method == 'downloading') onDownloading?.call(call.arguments as int? ?? -1);
+    });
     try {
-      final result = await scanner.scanDocument();
-      final uri = result.pdf?.uri;
-      if (uri == null) return null;
-      final src = File(uri.startsWith('file://') ? Uri.parse(uri).toFilePath() : uri);
+      final path = await _scanChannel.invokeMethod<String>('scan');
+      if (path == null) return null;
       final name = 'مسح ضوئي ${_stamp()}.pdf';
       final out = await LocalLibrary.newPath(name);
-      await src.copy(out);
+      await File(path).copy(out);
+      try {
+        await File(path).delete();
+      } catch (_) {}
       return (out, out.split('/').last);
-    } on PdfToolException {
-      rethrow;
-    } catch (e) {
-      final msg = e.toString().toLowerCase();
-      if (msg.contains('cancel')) return null;
+    } on PlatformException catch (e) {
       throw PdfToolException(
-          'تعذّر تشغيل الماسح الضوئي. تأكد من تحديث «خدمات Google Play»، أو استخدم «صور إلى PDF».');
+          'تعذّر تشغيل الماسح الضوئي: ${e.message ?? e.code}\n'
+          'جرّب تحديث «خدمات Google Play» من المتجر، أو استخدم «صور إلى PDF».');
     } finally {
-      scanner.close();
+      _scanChannel.setMethodCallHandler(null);
     }
   }
 
