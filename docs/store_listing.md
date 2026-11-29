@@ -29,7 +29,7 @@
 بلا اشتراك شهري. ادفع مرة واحدة واستمتع للأبد.
 
 ## رابط سياسة الخصوصية
-https://m-goma.github.io/mawaqeety/qaree-pdf/privacy.html
+https://m-goma.github.io/qaree-pdf/privacy.html
 
 ## التصنيف
 الفئة: الإنتاجية (Productivity)
