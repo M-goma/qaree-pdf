@@ -14,6 +14,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   pdfrxFlutterInitialize();
   prefs = await AppPrefs.load();
+  await prefs.startTrialIfNeeded();
   purchases = PurchaseService(prefs);
   purchases.init(); // لا ننتظره حتى لا يتأخر فتح التطبيق
   runApp(const QareeApp());

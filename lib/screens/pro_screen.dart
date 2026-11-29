@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../main.dart';
+import '../services/prefs.dart' show daysAr;
 
 void openProScreen(BuildContext context) {
   Navigator.of(context)
@@ -41,7 +42,11 @@ class ProScreen extends StatelessWidget {
               const Icon(Icons.workspace_premium, size: 80, color: Colors.amber),
               const SizedBox(height: 12),
               Text(
-                prefs.isPro ? 'شكرًا لك! النسخة الكاملة مفعّلة' : 'ادفع مرة واحدة واستمتع للأبد',
+                prefs.isPurchased
+                    ? 'شكرًا لك! النسخة الكاملة مفعّلة'
+                    : prefs.inTrial
+                        ? 'أنت في التجربة المجانية 🎁\nمتبقٍّ ${daysAr(prefs.trialDaysLeft)}'
+                        : 'ادفع مرة واحدة واستمتع للأبد',
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.headlineSmall,
               ),
@@ -57,12 +62,12 @@ class ProScreen extends StatelessWidget {
                   leading: Icon(icon, color: scheme.primary),
                   title: Text(title),
                   subtitle: Text(sub),
-                  trailing: prefs.isPro
+                  trailing: prefs.isPurchased
                       ? const Icon(Icons.check_circle, color: Colors.green)
                       : null,
                 ),
               const SizedBox(height: 24),
-              if (!prefs.isPro) ...[
+              if (!prefs.isPurchased) ...[
                 FilledButton(
                   style: FilledButton.styleFrom(
                       minimumSize: const Size.fromHeight(56)),

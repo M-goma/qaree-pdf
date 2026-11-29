@@ -4,6 +4,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../editor/signature_store.dart';
 import '../main.dart';
+import '../services/prefs.dart' show daysAr;
 import '../services/update_service.dart';
 import 'pro_screen.dart';
 
@@ -20,15 +21,24 @@ class SettingsScreen extends StatelessWidget {
           children: [
             const _Header('النسخة الكاملة'),
             ListTile(
-              leading: Icon(prefs.isPro ? Icons.workspace_premium : Icons.star_outline,
-                  color: prefs.isPro ? Colors.amber : null),
-              title: Text(prefs.isPro ? 'مفعّلة مدى الحياة ✅' : 'غير مفعّلة'),
-              subtitle: prefs.isPro
+              leading: Icon(
+                  prefs.isPurchased
+                      ? Icons.workspace_premium
+                      : prefs.inTrial
+                          ? Icons.card_giftcard
+                          : Icons.star_outline,
+                  color: prefs.isPurchased || prefs.inTrial ? Colors.amber : null),
+              title: Text(prefs.isPurchased
+                  ? 'مفعّلة مدى الحياة ✅'
+                  : prefs.inTrial
+                      ? 'تجربة مجانية — متبقٍّ ${daysAr(prefs.trialDaysLeft)}'
+                      : 'انتهت التجربة المجانية'),
+              subtitle: prefs.isPurchased
                   ? null
-                  : Text('التوقيع والتعديل والبحث — ${purchases.priceLabel} مرة واحدة'),
+                  : Text('احصل عليها مدى الحياة بـ ${purchases.priceLabel} مرة واحدة'),
               onTap: () => openProScreen(context),
             ),
-            if (!prefs.isPro)
+            if (!prefs.isPurchased)
               ListTile(
                 leading: const Icon(Icons.restore),
                 title: const Text('استعادة الشراء'),

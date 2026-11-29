@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:qaree_pdf/main.dart';
 import 'package:qaree_pdf/screens/settings_screen.dart';
+import 'package:qaree_pdf/screens/home_screen.dart';
 import 'package:qaree_pdf/services/prefs.dart';
 import 'package:qaree_pdf/services/purchase_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -48,6 +49,7 @@ void main() {
       await _font('Roboto', '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf');
       await _font('MaterialIcons', '/opt/sdk/flutter/bin/cache/dart-sdk/bin/resources/devtools/assets/fonts/MaterialIcons-Regular.otf');
       prefs = await AppPrefs.load();
+      await prefs.startTrialIfNeeded();
       purchases = PurchaseService(prefs);
     });
     tester.view.physicalSize = const Size(1080, 2160);
@@ -56,5 +58,10 @@ void main() {
     expect(find.text('البحث عن تحديث'), findsOneWidget);
     await _shot(tester, const AboutScreen(), '/tmp/about.png');
     expect(find.text('الإصدار 1.2.0 (5)'), findsOneWidget);
+    await _shot(tester, const HomeScreen(), '/tmp/home_trial.png');
+    expect(find.text('هدية ترحيب 🎁'), findsOneWidget);
+    await tester.tap(find.text('ابدأ الآن'));
+    await tester.pumpAndSettle();
+    await _shot(tester, const SettingsScreen(), '/tmp/settings_trial.png');
   });
 }

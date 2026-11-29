@@ -33,11 +33,58 @@ class _HomeScreenState extends State<HomeScreen> {
     });
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       UpdateService.silentCheck(ScaffoldMessenger.of(context));
+      _trialNotices();
       try {
         final path = await _channel.invokeMethod<String>('getInitialFile');
         if (path != null) _openExternal(path);
       } catch (_) {}
     });
+  }
+
+  Future<void> _trialNotices() async {
+    if (prefs.inTrial && prefs.takeTrialWelcome()) {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          icon: const Icon(Icons.card_giftcard, size: 48, color: Colors.amber),
+          title: const Text('هدية ترحيب 🎁'),
+          content: Text(
+            'كل مزايا النسخة الكاملة مفتوحة لك مجانًا لمدة ${daysAr(AppPrefs.trialDays)}:\n'
+            'التوقيع، والتعديل، والبحث، والوضع الليلي، والعلامات المرجعية.',
+            textAlign: TextAlign.center,
+          ),
+          actions: [
+            FilledButton(
+                onPressed: () => Navigator.pop(ctx), child: const Text('ابدأ الآن')),
+          ],
+        ),
+      );
+    } else if (prefs.takeTrialEndNotice() && mounted) {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          icon: const Icon(Icons.hourglass_bottom, size: 44),
+          title: const Text('انتهت التجربة المجانية'),
+          content: Text(
+            'نتمنى أن التطبيق أعجبك 🌷\n'
+            'احصل على كل المزايا مدى الحياة بدفعة واحدة ${purchases.priceLabel}.\n'
+            'القراءة وفتح الملفات تبقى مجانية دائمًا.',
+            textAlign: TextAlign.center,
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx), child: const Text('لاحقًا')),
+            FilledButton(
+              onPressed: () {
+                Navigator.pop(ctx);
+                openProScreen(context);
+              },
+              child: const Text('عرض النسخة الكاملة'),
+            ),
+          ],
+        ),
+      );
+    }
   }
 
   Future<void> _pickFile() async {
@@ -86,10 +133,10 @@ class _HomeScreenState extends State<HomeScreen> {
             title: const Text('قارئ PDF'),
             actions: [
               IconButton(
-                tooltip: prefs.isPro ? 'النسخة الكاملة مفعّلة' : 'النسخة الكاملة',
+                tooltip: prefs.isPurchased ? 'النسخة الكاملة مفعّلة' : 'النسخة الكاملة',
                 icon: Icon(
-                  prefs.isPro ? Icons.workspace_premium : Icons.star_outline,
-                  color: prefs.isPro ? Colors.amber : null,
+                  prefs.isPurchased ? Icons.workspace_premium : Icons.star_outline,
+                  color: prefs.isPurchased ? Colors.amber : null,
                 ),
                 onPressed: () => openProScreen(context),
               ),
@@ -109,7 +156,7 @@ class _HomeScreenState extends State<HomeScreen> {
           body: ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
             children: [
-              if (!prefs.isPro) _ProBanner(onTap: () => openProScreen(context)),
+              if (!prefs.isPurchased) _ProBanner(onTap: () => openProScreen(context)),
               const SizedBox(height: 8),
               Text('الملفات الأخيرة',
                   style: Theme.of(context).textTheme.titleMedium),
@@ -186,16 +233,21 @@ class _ProBanner extends StatelessWidget {
           padding: const EdgeInsets.all(16),
           child: Row(
             children: [
-              const Icon(Icons.workspace_premium, color: Colors.amber, size: 36),
+              Icon(prefs.inTrial ? Icons.card_giftcard : Icons.workspace_premium,
+                  color: Colors.amber, size: 36),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('النسخة الكاملة مدى الحياة',
-                        style: Theme.of(context).textTheme.titleSmall),
                     Text(
-                        'التوقيع، التعديل، البحث، الوضع الليلي — بدفعة واحدة ${purchases.priceLabel}'),
+                        prefs.inTrial
+                            ? 'تجربة مجانية: متبقٍّ ${daysAr(prefs.trialDaysLeft)}'
+                            : 'النسخة الكاملة مدى الحياة',
+                        style: Theme.of(context).textTheme.titleSmall),
+                    Text(prefs.inTrial
+                        ? 'احتفظ بالتوقيع والتعديل للأبد بدفعة واحدة ${purchases.priceLabel}'
+                        : 'التوقيع، التعديل، البحث، الوضع الليلي — بدفعة واحدة ${purchases.priceLabel}'),
                   ],
                 ),
               ),
