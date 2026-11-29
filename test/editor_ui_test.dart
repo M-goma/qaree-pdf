@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:qaree_pdf/editor/editor_screen.dart';
+import 'package:qaree_pdf/screens/pages_screen.dart';
 
 Future<void> _font(String family, String path) async {
   final l = FontLoader(family)..addFont(Future.value(ByteData.sublistView(File(path).readAsBytesSync())));
@@ -91,5 +92,48 @@ void main() {
       File('/tmp/editor_ui.png').writeAsBytesSync(png!.buffer.asUint8List());
     });
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('pages screen: select, rotate, delete', (tester) async {
+    await tester.runAsync(() async {
+      await pdfrxInitialize();
+      await _font('Roboto', '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf');
+    });
+    tester.view.physicalSize = const Size(1080, 2160);
+    tester.view.devicePixelRatio = 2.5;
+    await tester.pumpWidget(MaterialApp(
+      locale: const Locale('ar'),
+      supportedLocales: const [Locale('ar')],
+      localizationsDelegates: const [GlobalMaterialLocalizations.delegate, GlobalWidgetsLocalizations.delegate, GlobalCupertinoLocalizations.delegate],
+      theme: ThemeData(colorSchemeSeed: const Color(0xFFC62828), fontFamily: 'Roboto'),
+      builder: (c, child) => RepaintBoundary(key: const Key('shot'), child: child),
+      home: const PagesScreen(path: 'test/sample.pdf', name: 'كتاب.pdf'),
+    ));
+    for (var i = 0; i < 30; i++) {
+      await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 100)));
+      await tester.pump();
+    }
+    expect(find.text('صفحة 1'), findsOneWidget);
+    // دوّر الصفحة الأولى
+    await tester.tap(find.byTooltip('تدوير').first);
+    await tester.pump();
+    expect(find.text('مدوّرة 90 درجة'), findsOneWidget);
+    // حدد الصفحة الثانية واحذفها
+    await tester.tap(find.text('صفحة 2'));
+    await tester.pump();
+    expect(find.text('محدد: 1'), findsOneWidget);
+    await tester.tap(find.byTooltip('حذف المحدد'));
+    await tester.pump();
+    expect(find.text('كانت 3'), findsOneWidget);
+    for (var i = 0; i < 10; i++) {
+      await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 100)));
+      await tester.pump();
+    }
+    await tester.runAsync(() async {
+      final ro = tester.renderObject<RenderRepaintBoundary>(find.byKey(const Key('shot')));
+      final img = await ro.toImage(pixelRatio: 1.2);
+      final png = await img.toByteData(format: ImageByteFormat.png);
+      File('/tmp/pages.png').writeAsBytesSync(png!.buffer.asUint8List());
+    });
   });
 }

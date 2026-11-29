@@ -4,6 +4,7 @@ import 'package:pdfrx/pdfrx.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../editor/editor_screen.dart';
+import 'pages_screen.dart';
 import '../main.dart';
 import 'pro_screen.dart';
 
@@ -117,6 +118,20 @@ class _ViewerScreenState extends State<ViewerScreen> {
     ));
   }
 
+  Future<void> _openPages() async {
+    if (!requirePro(context)) return;
+    final result = await Navigator.of(context).push<(String, String)>(
+      MaterialPageRoute(builder: (_) => PagesScreen(path: widget.path, name: widget.name)),
+    );
+    if (result == null || !mounted) return;
+    final (path, name) = result;
+    final messenger = ScaffoldMessenger.of(context);
+    Navigator.of(context).pushReplacement(MaterialPageRoute(
+      builder: (_) => ViewerScreen(path: path, name: name),
+    ));
+    messenger.showSnackBar(SnackBar(content: Text('تم حفظ «$name»')));
+  }
+
   Future<void> _openEditor() async {
     if (!requirePro(context)) return;
     final result = await Navigator.of(context).push<(String, String)>(
@@ -224,9 +239,11 @@ class _ViewerScreenState extends State<ViewerScreen> {
             if (v == 'goto') _goToPageDialog();
             if (v == 'marks') _showBookmarks();
             if (v == 'share') _share();
+            if (v == 'pages') _openPages();
           },
           itemBuilder: (_) => const [
             PopupMenuItem(value: 'share', child: Text('مشاركة الملف')),
+            PopupMenuItem(value: 'pages', child: Text('إدارة الصفحات (حذف، تدوير، ترتيب)')),
             PopupMenuItem(value: 'goto', child: Text('الانتقال إلى صفحة')),
             PopupMenuItem(value: 'marks', child: Text('العلامات المرجعية')),
           ],

@@ -115,6 +115,28 @@ class PdfTools {
     }
   }
 
+  /// ترتيب جديد للصفحات مع التدوير: [(رقم الصفحة الأصلي من 0، عدد مرات التدوير 90°)]
+  /// يُستخدم للحذف وإعادة الترتيب والتدوير واستخراج صفحات معيّنة
+  static Future<void> rearrange(
+      String sourcePath, List<(int, int)> order, String outPath) async {
+    if (order.isEmpty) throw PdfToolException('لا بد من صفحة واحدة على الأقل');
+    final src = await PdfDocument.openFile(sourcePath);
+    final keep = <PdfDocument>[src];
+    try {
+      final pages = [
+        for (final (i, quarter) in order)
+          quarter % 4 == 0
+              ? src.pages[i]
+              : src.pages[i].rotatedBy(PdfPageRotation.values[quarter % 4]),
+      ];
+      await _write(pages, outPath, keep);
+    } finally {
+      for (final d in keep) {
+        await d.dispose();
+      }
+    }
+  }
+
   static Future<void> _write(
       List<PdfPage> pages, String out, List<PdfDocument> keepAlive) async {
     final doc = await PdfDocument.createNew(sourceName: out);

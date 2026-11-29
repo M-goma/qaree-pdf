@@ -13,7 +13,7 @@ import 'pdf_exporter.dart';
 import 'signature_pad.dart';
 import 'signature_store.dart';
 
-enum _Tool { move, pen, highlight, eraser, replace }
+enum _Tool { move, pen, highlight, eraser, replace, text }
 
 /// خطوة محفوظة: حالة صفحة واحدة قبل التغيير
 typedef _Step = ({int page, List<Annot> annots});
@@ -299,6 +299,7 @@ class _EditorScreenState extends State<EditorScreen> {
   void _onScaleStart(ScaleStartDetails d) {
     _lastFocal = d.localFocalPoint;
     _lastScale = 1;
+    if (_tool == _Tool.text) return;
     if (_tool == _Tool.replace) {
       _dragStart = d.localFocalPoint;
       return;
@@ -327,6 +328,7 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   void _onScaleUpdate(ScaleUpdateDetails d) {
+    if (_tool == _Tool.text) return;
     if (_tool == _Tool.replace) {
       final st = _dragStart;
       if (st != null) setState(() => _dragRect = Rect.fromPoints(st, d.localFocalPoint));
@@ -360,6 +362,12 @@ class _EditorScreenState extends State<EditorScreen> {
       _replaceAt(tap: d.localPosition);
       return;
     }
+    if (_tool == _Tool.text) {
+      _addText(d.localPosition).then((_) {
+        if (mounted) setState(() => _tool = _Tool.text);
+      });
+      return;
+    }
     if (_tool == _Tool.eraser) {
       _erasedThisGesture = false;
       return _eraseAt(d.localPosition);
@@ -371,16 +379,46 @@ class _EditorScreenState extends State<EditorScreen> {
   // ---------- الأدوات ----------
   Future<String?> _askText([String initial = '']) {
     final c = TextEditingController(text: initial);
+    final now = DateTime.now();
+    final date = '${now.day}/${now.month}/${now.year}';
+    void insert(String v) {
+      final sel = c.selection;
+      final t = c.text;
+      final at = sel.isValid ? sel.start : t.length;
+      final end = sel.isValid ? sel.end : t.length;
+      c.text = t.replaceRange(at, end, v);
+      c.selection = TextSelection.collapsed(offset: at + v.length);
+    }
+
     return showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('أضف نصًا'),
-        content: TextField(
-          controller: c,
-          autofocus: true,
-          maxLines: 3,
-          minLines: 1,
-          decoration: const InputDecoration(hintText: 'اكتب هنا...'),
+        title: const Text('اكتب في الملف'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: c,
+              autofocus: true,
+              maxLines: 3,
+              minLines: 1,
+              decoration: const InputDecoration(hintText: 'اكتب هنا...'),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                ActionChip(
+                    avatar: const Icon(Icons.today, size: 18),
+                    label: Text(date, textDirection: TextDirection.ltr),
+                    onPressed: () => insert(date)),
+                ActionChip(label: const Text('✓'), onPressed: () => insert('✓')),
+                ActionChip(label: const Text('✗'), onPressed: () => insert('✗')),
+              ],
+            ),
+          ],
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
@@ -392,10 +430,15 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
-  Future<void> _addText() async {
+  /// [at]: مكان اللمس على الصفحة (لتعبئة النماذج). بدونه يوضع النص في المنتصف
+  Future<void> _addText([Offset? at]) async {
     final t = await _askText();
     if (t == null || t.isEmpty) return;
-    final a = TextAnnot(const Offset(.3, .45), text: t, color: _color);
+    final pos = at == null
+        ? const Offset(.3, .45)
+        : Offset((at.dx / _canvas.width).clamp(0.0, 0.95),
+            ((at.dy / _canvas.height) - 0.018).clamp(0.0, 0.97));
+    final a = TextAnnot(pos, text: t, color: _color, size: 0.028);
     _remember();
     setState(() {
       _list.add(a);
@@ -565,7 +608,8 @@ class _EditorScreenState extends State<EditorScreen> {
                             Positioned.fill(child: _buildPage(doc)),
                             if (_selected != null ||
                                 _tool == _Tool.eraser ||
-                                _tool == _Tool.replace)
+                                _tool == _Tool.replace ||
+                                _tool == _Tool.text)
                               Positioned(
                                 left: 0,
                                 right: 0,
@@ -574,7 +618,10 @@ class _EditorScreenState extends State<EditorScreen> {
                                     ? _selectionBar()
                                     : _tool == _Tool.eraser
                                         ? _eraserBar()
-                                        : _replaceBar(),
+                                        : _tool == _Tool.text
+                                            ? _hintBar(Icons.text_fields,
+                                                'المس المكان الذي تريد الكتابة فيه (مثل خانات النماذج)')
+                                            : _replaceBar(),
                               ),
                           ],
                         ),
@@ -636,6 +683,18 @@ class _EditorScreenState extends State<EditorScreen> {
       );
     });
   }
+
+  Widget _hintBar(IconData icon, String text) => Material(
+        color: Theme.of(context).colorScheme.secondaryContainer,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(children: [
+            Icon(icon, size: 20),
+            const SizedBox(width: 8),
+            Expanded(child: Text(text)),
+          ]),
+        ),
+      );
 
   Widget _replaceBar() {
     return Material(
@@ -757,7 +816,10 @@ class _EditorScreenState extends State<EditorScreen> {
             Row(
               children: [
                 tool(Icons.draw, 'توقيع', _addSignature, false),
-                tool(Icons.text_fields, 'نص', _addText, false),
+                tool(Icons.text_fields, 'كتابة', () => setState(() {
+                      _tool = _Tool.text;
+                      _selected = null;
+                    }), _tool == _Tool.text),
                 tool(Icons.find_replace, 'استبدال', () => setState(() {
                       _tool = _Tool.replace;
                       _selected = null;

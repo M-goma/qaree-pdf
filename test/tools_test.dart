@@ -52,4 +52,24 @@ void main() {
       await d.dispose();
     });
   });
+
+  testWidgets('rearrange: delete, reorder, rotate, extract', (tester) async {
+    await tester.runAsync(() async {
+      await pdfrxInitialize();
+      final src = await PdfDocument.openFile('test/sample.pdf');
+      final texts = [for (final p in src.pages) (await p.loadText())!.fullText];
+      final out = '${tmp.path}/re.pdf';
+      // الصفحة 3 أولًا، ثم 1 مدوّرة 90°، وحذف الباقي
+      await PdfTools.rearrange('test/sample.pdf', [(2, 0), (0, 1)], out);
+      final d = await PdfDocument.openFile(out);
+      expect(d.pages.length, 2);
+      expect((await d.pages[0].loadText())!.fullText, texts[2]);
+      expect(d.pages[1].rotation, PdfPageRotation.clockwise90);
+      // بعد التدوير يتبادل العرض والارتفاع
+      expect(d.pages[1].width, closeTo(src.pages[0].height, 1));
+      await d.dispose();
+      await src.dispose();
+      expect(() => PdfTools.rearrange('test/sample.pdf', [], out), throwsA(isA<PdfToolException>()));
+    });
+  });
 }
