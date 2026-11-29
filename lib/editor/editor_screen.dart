@@ -11,7 +11,10 @@ import 'pdf_exporter.dart';
 import 'signature_pad.dart';
 import 'signature_store.dart';
 
-enum _Tool { move, pen, highlight }
+enum _Tool { move, pen, highlight, eraser }
+
+/// خطوة محفوظة: حالة صفحة واحدة قبل التغيير
+typedef _Step = ({int page, List<Annot> annots});
 
 /// شاشة التعديل والتوقيع
 class EditorScreen extends StatefulWidget {
@@ -40,6 +43,9 @@ class _EditorScreenState extends State<EditorScreen> {
   double _lastScale = 1;
   Size _canvas = Size.zero;
   bool _saving = false;
+  final List<_Step> _undoStack = [];
+  final List<_Step> _redoStack = [];
+  bool _erasedThisGesture = false;
 
   static const _colors = [
     Color(0xFF0D47A1),
@@ -50,6 +56,10 @@ class _EditorScreenState extends State<EditorScreen> {
   ];
 
   List<Annot> get _list => _annots.putIfAbsent(_page, () => []);
+
+  /// للاختبارات فقط: عدد كل التعديلات
+  @visibleForTesting
+  int get debugAnnotCount => _annots.values.fold(0, (a, l) => a + l.length);
   bool get _hasEdits => _annots.values.any((l) => l.isNotEmpty);
 
   @override
@@ -97,6 +107,30 @@ class _EditorScreenState extends State<EditorScreen> {
   // ---------- اللمس ----------
   Offset _norm(Offset p) => Offset(p.dx / _canvas.width, p.dy / _canvas.height);
 
+  // ---------- التراجع والإعادة ----------
+  List<Annot> _copy(List<Annot> l) => [for (final a in l) a.clone()];
+
+  /// احفظ حالة الصفحة قبل أي تغيير
+  void _remember() {
+    _undoStack.add((page: _page, annots: _copy(_list)));
+    if (_undoStack.length > 60) _undoStack.removeAt(0);
+    _redoStack.clear();
+  }
+
+  void _restore(List<_Step> from, List<_Step> to) {
+    if (from.isEmpty) return;
+    final step = from.removeLast();
+    to.add((page: step.page, annots: _copy(_annots[step.page] ?? [])));
+    setState(() {
+      _page = step.page;
+      _annots[step.page] = step.annots;
+      _selected = null;
+    });
+  }
+
+  void _undo() => _restore(_undoStack, _redoStack);
+  void _redo() => _restore(_redoStack, _undoStack);
+
   BoxAnnot? _hit(Offset local) {
     for (final a in _list.reversed) {
       if (a is BoxAnnot && a.rect(_canvas).inflate(12).contains(local)) return a;
@@ -104,14 +138,45 @@ class _EditorScreenState extends State<EditorScreen> {
     return null;
   }
 
+  /// الممحاة: تحذف أي عنصر تلمسه (خط، نص، توقيع)
+  void _eraseAt(Offset local) {
+    Annot? target;
+    for (final a in _list.reversed) {
+      final hit = switch (a) {
+        InkAnnot() => a.hitTest(local, _canvas),
+        BoxAnnot() => a.rect(_canvas).inflate(8).contains(local),
+      };
+      if (hit) {
+        target = a;
+        break;
+      }
+    }
+    if (target == null) return;
+    if (!_erasedThisGesture) {
+      _remember();
+      _erasedThisGesture = true;
+    }
+    setState(() {
+      _list.remove(target);
+      if (target == _selected) _selected = null;
+    });
+  }
+
   void _onScaleStart(ScaleStartDetails d) {
     _lastFocal = d.localFocalPoint;
     _lastScale = 1;
+    if (_tool == _Tool.eraser) {
+      _erasedThisGesture = false;
+      _eraseAt(d.localFocalPoint);
+      return;
+    }
     if (_tool == _Tool.move) {
       setState(() => _selected = _hit(d.localFocalPoint) ?? _selected);
+      if (_selected != null) _remember();
       return;
     }
     if (d.pointerCount > 1) return;
+    _remember();
     final ink = InkAnnot(
       color: _color,
       width: _tool == _Tool.highlight ? 0.025 : 0.004,
@@ -124,6 +189,10 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   void _onScaleUpdate(ScaleUpdateDetails d) {
+    if (_tool == _Tool.eraser) {
+      _eraseAt(d.localFocalPoint);
+      return;
+    }
     if (_tool == _Tool.move) {
       final s = _selected;
       if (s == null) return;
@@ -144,6 +213,10 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   void _onTapUp(TapUpDetails d) {
+    if (_tool == _Tool.eraser) {
+      _erasedThisGesture = false;
+      return _eraseAt(d.localPosition);
+    }
     if (_tool != _Tool.move) return;
     setState(() => _selected = _hit(d.localPosition));
   }
@@ -176,6 +249,7 @@ class _EditorScreenState extends State<EditorScreen> {
     final t = await _askText();
     if (t == null || t.isEmpty) return;
     final a = TextAnnot(const Offset(.3, .45), text: t, color: _color);
+    _remember();
     setState(() {
       _list.add(a);
       _selected = a;
@@ -192,6 +266,7 @@ class _EditorScreenState extends State<EditorScreen> {
     if (file == null) return;
     final image = await SignatureStore.load(file);
     final a = ImageAnnot(const Offset(.55, .75), image: image);
+    _remember();
     setState(() {
       _list.add(a);
       _selected = a;
@@ -199,17 +274,31 @@ class _EditorScreenState extends State<EditorScreen> {
     });
   }
 
-  void _undo() {
-    if (_list.isEmpty) return;
+  void _deleteSelected() {
+    _remember();
     setState(() {
-      final last = _list.removeLast();
-      if (last == _selected) _selected = null;
+      _list.remove(_selected);
+      _selected = null;
     });
   }
 
-  void _deleteSelected() {
+  Future<void> _clearPage() async {
+    if (_list.isEmpty) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('مسح كل التعديلات في هذه الصفحة؟'),
+        content: const Text('يمكنك التراجع عن المسح بزر «تراجع».'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('مسح')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    _remember();
     setState(() {
-      _list.remove(_selected);
+      _list.clear();
       _selected = null;
     });
   }
@@ -275,22 +364,33 @@ class _EditorScreenState extends State<EditorScreen> {
       child: Scaffold(
         backgroundColor: Colors.grey.shade300,
         appBar: AppBar(
-          title: const Text('تعديل وتوقيع'),
+          title: const Text('تعديل'),
           actions: [
             IconButton(
-                tooltip: 'تراجع',
+                tooltip: 'تراجع خطوة',
                 icon: const Icon(Icons.undo),
-                onPressed: _list.isEmpty ? null : _undo),
+                onPressed: _undoStack.isEmpty ? null : _undo),
+            IconButton(
+                tooltip: 'إعادة',
+                icon: const Icon(Icons.redo),
+                onPressed: _redoStack.isEmpty ? null : _redo),
             Padding(
               padding: const EdgeInsetsDirectional.only(end: 8),
-              child: FilledButton.icon(
+              child: FilledButton(
                 style: FilledButton.styleFrom(
-                  backgroundColor: Theme.of(context).colorScheme.primary,
-                  foregroundColor: Theme.of(context).colorScheme.onPrimary,
+                  backgroundColor: const Color(0xFFC62828),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
                 ),
                 onPressed: _saving || doc == null ? null : _save,
-                icon: const Icon(Icons.save),
-                label: const Text('حفظ'),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.save, color: Colors.white, size: 20),
+                    SizedBox(width: 6),
+                    Text('حفظ',
+                        style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                  ],
+                ),
               ),
             ),
           ],
@@ -312,8 +412,20 @@ class _EditorScreenState extends State<EditorScreen> {
                   )
                 : Column(
                     children: [
-                      Expanded(child: _buildPage(doc)),
-                      if (_selected != null) _selectionBar(),
+                      Expanded(
+                        child: Stack(
+                          children: [
+                            Positioned.fill(child: _buildPage(doc)),
+                            if (_selected != null || _tool == _Tool.eraser)
+                              Positioned(
+                                left: 0,
+                                right: 0,
+                                bottom: 0,
+                                child: _selected != null ? _selectionBar() : _eraserBar(),
+                              ),
+                          ],
+                        ),
+                      ),
                       _toolbar(doc),
                     ],
                   ),
@@ -360,6 +472,27 @@ class _EditorScreenState extends State<EditorScreen> {
     });
   }
 
+  Widget _eraserBar() {
+    return Material(
+      color: Theme.of(context).colorScheme.secondaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+        child: Row(
+          children: [
+            const Icon(Icons.auto_fix_normal, size: 20),
+            const SizedBox(width: 8),
+            const Expanded(child: Text('المس أي خط أو نص أو توقيع لحذفه')),
+            TextButton.icon(
+              onPressed: _list.isEmpty ? null : _clearPage,
+              icon: const Icon(Icons.delete_sweep_outlined),
+              label: const Text('مسح الصفحة'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _selectionBar() {
     final s = _selected!;
     return Material(
@@ -370,18 +503,27 @@ class _EditorScreenState extends State<EditorScreen> {
           IconButton(
               tooltip: 'تصغير',
               icon: const Icon(Icons.remove_circle_outline),
-              onPressed: () => setState(() => s.scaleBy(0.85))),
+              onPressed: () {
+                _remember();
+                setState(() => s.scaleBy(0.85));
+              }),
           IconButton(
               tooltip: 'تكبير',
               icon: const Icon(Icons.add_circle_outline),
-              onPressed: () => setState(() => s.scaleBy(1.18))),
+              onPressed: () {
+                _remember();
+                setState(() => s.scaleBy(1.18));
+              }),
           if (s is TextAnnot)
             IconButton(
               tooltip: 'تعديل النص',
               icon: const Icon(Icons.edit),
               onPressed: () async {
                 final t = await _askText(s.text);
-                if (t != null && t.isNotEmpty) setState(() => s.text = t);
+                if (t != null && t.isNotEmpty) {
+                  _remember();
+                  setState(() => s.text = t);
+                }
               },
             ),
           IconButton(
@@ -438,6 +580,10 @@ class _EditorScreenState extends State<EditorScreen> {
                         _color = const Color(0xFFFFEB3B);
                       }
                     }), _tool == _Tool.highlight),
+                tool(Icons.auto_fix_normal, 'ممحاة', () => setState(() {
+                      _tool = _Tool.eraser;
+                      _selected = null;
+                    }), _tool == _Tool.eraser),
                 tool(Icons.open_with, 'تحريك', () => setState(() => _tool = _Tool.move),
                     _tool == _Tool.move),
               ],
@@ -467,11 +613,14 @@ class _EditorScreenState extends State<EditorScreen> {
                 const Spacer(),
                 for (final c in _colors)
                   GestureDetector(
-                    onTap: () => setState(() {
-                      _color = c;
+                    onTap: () {
                       final s = _selected;
-                      if (s is TextAnnot) s.color = c;
-                    }),
+                      if (s is TextAnnot && s.color != c) _remember();
+                      setState(() {
+                        _color = c;
+                        if (s is TextAnnot) s.color = c;
+                      });
+                    },
                     child: Container(
                       margin: const EdgeInsets.symmetric(horizontal: 4),
                       width: 26,

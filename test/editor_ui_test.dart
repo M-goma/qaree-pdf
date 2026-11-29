@@ -44,7 +44,43 @@ void main() {
     final c = tester.getCenter(page);
     await tester.dragFrom(c - const Offset(100, 150), const Offset(200, 40));
     await tester.pump();
-    // تحريك + نص عبر الحالة يصعب؛ نتحقق من وجود الأدوات
+    int count() => (tester.state(find.byType(EditorScreen)) as dynamic).debugAnnotCount as int;
+    await tester.dragFrom(c + const Offset(-100, 100), const Offset(200, 0));
+    await tester.pump();
+    expect(count(), 2);
+    // تراجع ثم إعادة
+    await tester.tap(find.byTooltip('تراجع خطوة'));
+    await tester.pump();
+    expect(count(), 1);
+    await tester.tap(find.byTooltip('إعادة'));
+    await tester.pump();
+    expect(count(), 2);
+    // الممحاة: المس الخط الثاني
+    await tester.tap(find.text('ممحاة'));
+    await tester.pump();
+    expect(find.text('المس أي خط أو نص أو توقيع لحذفه'), findsOneWidget);
+    await tester.tapAt(c + const Offset(0, 100));
+    await tester.pump();
+    expect(count(), 1);
+    // التراجع يعيد ما مُسح
+    await tester.tap(find.byTooltip('تراجع خطوة'));
+    await tester.pump();
+    expect(count(), 2);
+    await tester.runAsync(() async {
+      final ro = tester.renderObject<RenderRepaintBoundary>(find.byKey(const Key('shot')));
+      final img = await ro.toImage(pixelRatio: 1.5);
+      final png = await img.toByteData(format: ImageByteFormat.png);
+      File('/tmp/editor_eraser.png').writeAsBytesSync(png!.buffer.asUint8List());
+    });
+    // مسح الصفحة
+    await tester.tap(find.text('مسح الصفحة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('مسح').last);
+    await tester.pumpAndSettle();
+    expect(count(), 0);
+    await tester.tap(find.byTooltip('تراجع خطوة'));
+    await tester.pump();
+    expect(count(), 2);
     expect(find.text('توقيع'), findsOneWidget);
     expect(find.text('حفظ'), findsOneWidget);
     expect(find.text('1 / 6'), findsOneWidget);

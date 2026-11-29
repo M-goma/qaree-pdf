@@ -4,7 +4,10 @@ import 'package:material_ui/material_ui.dart';
 
 /// كل الإحداثيات نسبية (من 0 إلى 1) بالنسبة لعرض/ارتفاع الصفحة،
 /// حتى تُرسم بنفس الشكل على الشاشة وعند التصدير بدقة أعلى.
-sealed class Annot {}
+sealed class Annot {
+  /// نسخة مستقلة، تُستخدم لحفظ الخطوات (تراجع / إعادة)
+  Annot clone();
+}
 
 /// خط حر (قلم) أو تظليل
 class InkAnnot extends Annot {
@@ -13,6 +16,27 @@ class InkAnnot extends Annot {
   final Color color;
   final double width; // نسبة من عرض الصفحة
   final bool highlight;
+
+  @override
+  InkAnnot clone() =>
+      InkAnnot(color: color, width: width, highlight: highlight)..points.addAll(points);
+
+  /// هل اللمسة قريبة من هذا الخط؟ (للممحاة)
+  bool hitTest(Offset p, Size page, {double tolerance = 14}) {
+    final r = width * page.width / 2 + tolerance;
+    Offset px(Offset o) => Offset(o.dx * page.width, o.dy * page.height);
+    if (points.length == 1) return (px(points.first) - p).distance <= r;
+    for (var i = 1; i < points.length; i++) {
+      final a = px(points[i - 1]), b = px(points[i]);
+      final ab = b - a;
+      final len2 = ab.dx * ab.dx + ab.dy * ab.dy;
+      final t = len2 == 0
+          ? 0.0
+          : (((p - a).dx * ab.dx + (p - a).dy * ab.dy) / len2).clamp(0.0, 1.0);
+      if ((a + ab * t - p).distance <= r) return true;
+    }
+    return false;
+  }
 }
 
 /// عنصر يمكن تحريكه وتكبيره (نص أو صورة توقيع)
@@ -35,6 +59,10 @@ class TextAnnot extends BoxAnnot {
 
   @override
   void scaleBy(double f) => size = (size * f).clamp(0.012, 0.2);
+
+  @override
+  TextAnnot clone() =>
+      TextAnnot(pos, text: text, color: color, size: size)..box = box;
 }
 
 class ImageAnnot extends BoxAnnot {
@@ -44,6 +72,9 @@ class ImageAnnot extends BoxAnnot {
 
   @override
   void scaleBy(double f) => width = (width * f).clamp(0.05, 1.0);
+
+  @override
+  ImageAnnot clone() => ImageAnnot(pos, image: image, width: width)..box = box;
 }
 
 bool _isRtl(String s) => RegExp(r'[؀-ۿ]').hasMatch(s);
