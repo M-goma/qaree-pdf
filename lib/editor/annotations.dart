@@ -77,6 +77,45 @@ class ImageAnnot extends BoxAnnot {
   ImageAnnot clone() => ImageAnnot(pos, image: image, width: width)..box = box;
 }
 
+/// استبدال نص موجود في الملف: يغطي الكلام القديم بلون الخلفية ويكتب الجديد مكانه
+class ReplaceAnnot extends BoxAnnot {
+  ReplaceAnnot(
+    super.pos, {
+    required Size size,
+    required this.text,
+    required this.background,
+    required this.color,
+    required this.fontSize,
+    this.serif = false,
+    this.bold = false,
+    this.lines = 1,
+  }) {
+    box = size;
+  }
+
+  String text; // فارغ = مسح فقط
+  Color background;
+  Color color;
+  double fontSize; // نسبة من عرض الصفحة
+  bool serif;
+  bool bold;
+  int lines;
+
+  @override
+  void scaleBy(double f) => fontSize = (fontSize * f).clamp(0.008, 0.2);
+
+  @override
+  ReplaceAnnot clone() => ReplaceAnnot(pos,
+      size: box,
+      text: text,
+      background: background,
+      color: color,
+      fontSize: fontSize,
+      serif: serif,
+      bold: bold,
+      lines: lines);
+}
+
 bool _isRtl(String s) => RegExp(r'[؀-ۿ]').hasMatch(s);
 
 /// يرسم كل التعديلات على Canvas بحجم الصفحة المعطى (للشاشة وللتصدير)
@@ -119,6 +158,39 @@ void paintAnnots(Canvas canvas, Size page, List<Annot> annots,
         )..layout();
         a.box = Size(tp.width / page.width, tp.height / page.height);
         tp.paint(canvas, Offset(a.pos.dx * page.width, a.pos.dy * page.height));
+      case ReplaceAnnot():
+        final r = a.rect(page);
+        // غطِّ الكلام القديم (مع هامش بسيط لإخفاء الحواف)
+        canvas.drawRect(r.inflate(page.width * 0.0015), Paint()..color = a.background);
+        if (a.text.trim().isEmpty) break;
+        final rtl = _isRtl(a.text);
+        var fs = a.fontSize * page.width;
+        TextPainter layout(double size) => TextPainter(
+              text: TextSpan(
+                text: a.text,
+                style: TextStyle(
+                  color: a.color,
+                  fontSize: size,
+                  height: 1.15,
+                  fontFamily: a.serif ? 'NotoNaskhArabic' : 'NotoSansArabic',
+                  fontWeight: a.bold ? FontWeight.w700 : FontWeight.w400,
+                ),
+              ),
+              textAlign: rtl ? TextAlign.right : TextAlign.left,
+              textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
+              maxLines: a.lines,
+            )..layout(maxWidth: a.lines > 1 ? r.width : double.infinity);
+        var tp = layout(fs);
+        // صغّر الخط قليلًا لو النص الجديد أطول من المساحة
+        var tries = 0;
+        while ((tp.width > r.width * 1.02 || tp.didExceedMaxLines) && tries < 12) {
+          fs *= 0.92;
+          tp = layout(fs);
+          tries++;
+        }
+        final dx = rtl ? r.right - tp.width : r.left;
+        final dy = r.top + (r.height - tp.height) / 2;
+        tp.paint(canvas, Offset(dx, dy));
       case ImageAnnot():
         final w = a.width * page.width;
         final h = w * a.image.height / a.image.width;

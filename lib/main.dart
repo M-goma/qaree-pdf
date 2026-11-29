@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show GlobalCupertinoLocalizations;
 import 'package:flutter_localizations/flutter_localizations.dart' show GlobalWidgetsLocalizations;
+import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/foundation.dart' show LicenseRegistry, LicenseEntryWithLineBreaks;
 import 'package:pdfrx/pdfrx.dart';
 
 import 'screens/home_screen.dart';
@@ -13,6 +15,10 @@ late final PurchaseService purchases;
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   pdfrxFlutterInitialize();
+  LicenseRegistry.addLicense(() async* {
+    final ofl = await rootBundle.loadString('assets/fonts/OFL.txt');
+    yield LicenseEntryWithLineBreaks(['Noto Sans Arabic', 'Noto Naskh Arabic'], ofl);
+  });
   prefs = await AppPrefs.load();
   await prefs.startTrialIfNeeded();
   purchases = PurchaseService(prefs);

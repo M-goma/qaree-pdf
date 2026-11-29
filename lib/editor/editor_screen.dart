@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
@@ -7,11 +8,12 @@ import 'package:pdfrx/pdfrx.dart';
 import '../main.dart';
 import '../services/local_library.dart';
 import 'annotations.dart';
+import 'page_text.dart';
 import 'pdf_exporter.dart';
 import 'signature_pad.dart';
 import 'signature_store.dart';
 
-enum _Tool { move, pen, highlight, eraser }
+enum _Tool { move, pen, highlight, eraser, replace }
 
 /// خطوة محفوظة: حالة صفحة واحدة قبل التغيير
 typedef _Step = ({int page, List<Annot> annots});
@@ -46,6 +48,10 @@ class _EditorScreenState extends State<EditorScreen> {
   final List<_Step> _undoStack = [];
   final List<_Step> _redoStack = [];
   bool _erasedThisGesture = false;
+  final Map<int, PageTextGeometry> _geom = {};
+  final Map<int, PagePixels> _pixels = {};
+  Offset? _dragStart;
+  Rect? _dragRect; // بإحداثيات الشاشة
 
   static const _colors = [
     Color(0xFF0D47A1),
@@ -162,9 +168,141 @@ class _EditorScreenState extends State<EditorScreen> {
     });
   }
 
+  // ---------- استبدال كلام موجود ----------
+  Future<PageTextGeometry> _geometry() async {
+    final g = _geom[_page];
+    if (g != null) return g;
+    final ng = await PageTextGeometry.load(_doc!.pages[_page]);
+    _geom[_page] = ng;
+    return ng;
+  }
+
+  Future<PagePixels?> _pagePixels() async {
+    final px = _pixels[_page];
+    if (px != null) return px;
+    final img = _pageImages[_page];
+    if (img == null) return null;
+    final p = await PagePixels.from(img);
+    if (p != null) _pixels[_page] = p;
+    return p;
+  }
+
+  Future<void> _replaceAt({Offset? tap, Rect? drag}) async {
+    final g = await _geometry();
+    TextPick? pick;
+    if (tap != null) {
+      pick = g.wordAt(_norm(tap));
+    } else if (drag != null) {
+      final nr = Rect.fromPoints(_norm(drag.topLeft), _norm(drag.bottomRight));
+      pick = g.region(nr) ??
+          // ملف ممسوح ضوئيًا (صورة): نستخدم المستطيل الذي رسمته كما هو
+          TextPick(nr, '', 1, nr.height * 0.8);
+    }
+    if (!mounted) return;
+    if (pick == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('لم أجد كلامًا هنا. اسحب بإصبعك حول الكلام لتحديده.'),
+      ));
+      return;
+    }
+    final px = await _pagePixels();
+    final (bg, fg) = px?.sample(pick.rect) ?? (Colors.white, Colors.black);
+    final p = _doc!.pages[_page];
+    final lineH = pick.rect.height / pick.lines; // نسبة من ارتفاع الصفحة
+    final fontPx = lineH * p.height * 0.86;
+    final hasArabic = RegExp(r'[\u0600-\u06FF\uFB50-\uFEFF]').hasMatch(pick.text);
+    final a = ReplaceAnnot(
+      pick.rect.topLeft,
+      size: pick.rect.size,
+      text: hasArabic ? '' : pick.text.trim(),
+      background: bg,
+      color: fg,
+      fontSize: fontPx / p.width,
+      lines: pick.lines,
+    );
+    setState(() {
+      _dragRect = null;
+      _selected = null;
+    });
+    final ok = await _editReplace(a, isNew: true);
+    if (ok) {
+      _remember();
+      setState(() {
+        _list.add(a);
+        _selected = a;
+      });
+    }
+  }
+
+  /// نافذة كتابة النص الجديد بدل القديم
+  Future<bool> _editReplace(ReplaceAnnot a, {bool isNew = false}) async {
+    final c = TextEditingController(text: a.text);
+    var serif = a.serif;
+    var bold = a.bold;
+    final r = await showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          title: const Text('استبدال الكلام'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text('سيُمسح الكلام المحدد ويُكتب مكانه:'),
+              const SizedBox(height: 8),
+              TextField(
+                controller: c,
+                autofocus: true,
+                minLines: 1,
+                maxLines: math.max(1, a.lines),
+                decoration: const InputDecoration(
+                    hintText: 'اكتب النص الجديد', border: OutlineInputBorder()),
+              ),
+              const SizedBox(height: 12),
+              SegmentedButton<bool>(
+                segments: const [
+                  ButtonSegment(value: false, label: Text('خط عادي')),
+                  ButtonSegment(value: true, label: Text('خط نسخ')),
+                ],
+                selected: {serif},
+                onSelectionChanged: (v) => setD(() => serif = v.first),
+              ),
+              const SizedBox(height: 4),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: bold,
+                onChanged: (v) => setD(() => bold = v ?? false),
+                title: const Text('خط عريض (للعناوين)'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, ''), child: const Text('مسح فقط')),
+            FilledButton(
+                onPressed: () => Navigator.pop(ctx, c.text), child: const Text('تم')),
+          ],
+        ),
+      ),
+    );
+    if (r == null) return false;
+    if (!isNew) _remember();
+    setState(() {
+      a.text = r.trim();
+      a.serif = serif;
+      a.bold = bold;
+    });
+    return true;
+  }
+
   void _onScaleStart(ScaleStartDetails d) {
     _lastFocal = d.localFocalPoint;
     _lastScale = 1;
+    if (_tool == _Tool.replace) {
+      _dragStart = d.localFocalPoint;
+      return;
+    }
     if (_tool == _Tool.eraser) {
       _erasedThisGesture = false;
       _eraseAt(d.localFocalPoint);
@@ -189,6 +327,11 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   void _onScaleUpdate(ScaleUpdateDetails d) {
+    if (_tool == _Tool.replace) {
+      final st = _dragStart;
+      if (st != null) setState(() => _dragRect = Rect.fromPoints(st, d.localFocalPoint));
+      return;
+    }
     if (_tool == _Tool.eraser) {
       _eraseAt(d.localFocalPoint);
       return;
@@ -213,6 +356,10 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   void _onTapUp(TapUpDetails d) {
+    if (_tool == _Tool.replace) {
+      _replaceAt(tap: d.localPosition);
+      return;
+    }
     if (_tool == _Tool.eraser) {
       _erasedThisGesture = false;
       return _eraseAt(d.localPosition);
@@ -416,12 +563,18 @@ class _EditorScreenState extends State<EditorScreen> {
                         child: Stack(
                           children: [
                             Positioned.fill(child: _buildPage(doc)),
-                            if (_selected != null || _tool == _Tool.eraser)
+                            if (_selected != null ||
+                                _tool == _Tool.eraser ||
+                                _tool == _Tool.replace)
                               Positioned(
                                 left: 0,
                                 right: 0,
                                 bottom: 0,
-                                child: _selected != null ? _selectionBar() : _eraserBar(),
+                                child: _selected != null
+                                    ? _selectionBar()
+                                    : _tool == _Tool.eraser
+                                        ? _eraserBar()
+                                        : _replaceBar(),
                               ),
                           ],
                         ),
@@ -459,17 +612,46 @@ class _EditorScreenState extends State<EditorScreen> {
             child: GestureDetector(
               onScaleStart: _onScaleStart,
               onScaleUpdate: _onScaleUpdate,
-              onScaleEnd: (_) => _drawing = null,
+              onScaleEnd: (_) {
+                _drawing = null;
+                final r = _dragRect;
+                _dragStart = null;
+                if (_tool == _Tool.replace && r != null) {
+                  if (r.width < 12 && r.height < 12) {
+                    setState(() => _dragRect = null);
+                    _replaceAt(tap: r.center);
+                  } else {
+                    _replaceAt(drag: r);
+                  }
+                }
+              },
               onTapUp: _onTapUp,
               child: CustomPaint(
                 size: Size(w, h),
-                painter: _PagePainter(image, _list, _selected),
+                painter: _PagePainter(image, _list, _selected, _dragRect),
               ),
             ),
           ),
         ),
       );
     });
+  }
+
+  Widget _replaceBar() {
+    return Material(
+      color: Theme.of(context).colorScheme.secondaryContainer,
+      child: const Padding(
+        padding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: Row(
+          children: [
+            Icon(Icons.find_replace, size: 20),
+            SizedBox(width: 8),
+            Expanded(
+                child: Text('المس كلمة لتغييرها، أو اسحب حول سطر كامل')),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _eraserBar() {
@@ -514,6 +696,12 @@ class _EditorScreenState extends State<EditorScreen> {
                 _remember();
                 setState(() => s.scaleBy(1.18));
               }),
+          if (s is ReplaceAnnot)
+            IconButton(
+              tooltip: 'تعديل النص',
+              icon: const Icon(Icons.edit),
+              onPressed: () => _editReplace(s),
+            ),
           if (s is TextAnnot)
             IconButton(
               tooltip: 'تعديل النص',
@@ -549,8 +737,9 @@ class _EditorScreenState extends State<EditorScreen> {
                   Icon(icon,
                       color: active ? Theme.of(context).colorScheme.primary : null),
                   Text(label,
+                      maxLines: 1,
                       style: TextStyle(
-                          fontSize: 12,
+                          fontSize: 11,
                           fontWeight: active ? FontWeight.bold : null)),
                 ],
               ),
@@ -569,6 +758,10 @@ class _EditorScreenState extends State<EditorScreen> {
               children: [
                 tool(Icons.draw, 'توقيع', _addSignature, false),
                 tool(Icons.text_fields, 'نص', _addText, false),
+                tool(Icons.find_replace, 'استبدال', () => setState(() {
+                      _tool = _Tool.replace;
+                      _selected = null;
+                    }), _tool == _Tool.replace),
                 tool(Icons.edit, 'قلم', () => setState(() {
                       _tool = _Tool.pen;
                       _selected = null;
@@ -645,10 +838,11 @@ class _EditorScreenState extends State<EditorScreen> {
 }
 
 class _PagePainter extends CustomPainter {
-  _PagePainter(this.image, this.annots, this.selected);
+  _PagePainter(this.image, this.annots, this.selected, this.drag);
   final ui.Image? image;
   final List<Annot> annots;
   final BoxAnnot? selected;
+  final Rect? drag;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -662,6 +856,16 @@ class _PagePainter extends CustomPainter {
       );
     }
     paintAnnots(canvas, size, annots, selected: selected);
+    final d = drag;
+    if (d != null) {
+      canvas.drawRect(d, Paint()..color = const Color(0x331976D2));
+      canvas.drawRect(
+          d,
+          Paint()
+            ..color = const Color(0xFF1976D2)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.5);
+    }
   }
 
   @override
