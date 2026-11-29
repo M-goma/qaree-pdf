@@ -1,0 +1,95 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../main.dart';
+
+void openProScreen(BuildContext context) {
+  Navigator.of(context)
+      .push(MaterialPageRoute(builder: (_) => const ProScreen()));
+}
+
+/// يعرض شاشة الترقية إن لم تكن النسخة الكاملة مفعّلة، ويعيد true إن كانت مفعّلة
+bool requirePro(BuildContext context) {
+  if (prefs.isPro) return true;
+  openProScreen(context);
+  return false;
+}
+
+class ProScreen extends StatelessWidget {
+  const ProScreen({super.key});
+
+  static const _features = [
+    (Icons.search, 'البحث داخل الملف', 'اعثر على أي كلمة فورًا'),
+    (Icons.dark_mode, 'الوضع الليلي', 'قراءة مريحة للعين في الظلام'),
+    (Icons.bookmark, 'العلامات المرجعية', 'احفظ الصفحات المهمة وارجع لها'),
+    (Icons.history, 'سجل غير محدود', 'كل ملفاتك الأخيرة في مكان واحد'),
+    (Icons.favorite, 'ادعم التطوير', 'وكل التحديثات القادمة مجانًا'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return ListenableBuilder(
+      listenable: Listenable.merge([prefs, purchases]),
+      builder: (context, _) {
+        return Scaffold(
+          appBar: AppBar(title: const Text('النسخة الكاملة')),
+          body: ListView(
+            padding: const EdgeInsets.all(24),
+            children: [
+              const Icon(Icons.workspace_premium, size: 80, color: Colors.amber),
+              const SizedBox(height: 12),
+              Text(
+                prefs.isPro ? 'شكرًا لك! النسخة الكاملة مفعّلة' : 'ادفع مرة واحدة واستمتع للأبد',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.headlineSmall,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'بلا اشتراك شهري • بلا إعلانات • ملفاتك لا تغادر جهازك',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: scheme.outline),
+              ),
+              const SizedBox(height: 24),
+              for (final (icon, title, sub) in _features)
+                ListTile(
+                  leading: Icon(icon, color: scheme.primary),
+                  title: Text(title),
+                  subtitle: Text(sub),
+                  trailing: prefs.isPro
+                      ? const Icon(Icons.check_circle, color: Colors.green)
+                      : null,
+                ),
+              const SizedBox(height: 24),
+              if (!prefs.isPro) ...[
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(56)),
+                  onPressed: purchases.busy ? null : purchases.buy,
+                  child: purchases.busy
+                      ? const SizedBox(
+                          width: 24,
+                          height: 24,
+                          child: CircularProgressIndicator(strokeWidth: 2))
+                      : Text('شراء مدى الحياة — ${purchases.priceLabel}',
+                          style: const TextStyle(fontSize: 18)),
+                ),
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: purchases.busy ? null : purchases.restore,
+                  child: const Text('اشتريت من قبل؟ استعادة الشراء'),
+                ),
+              ],
+              if (purchases.lastError != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Text(purchases.lastError!,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: scheme.error)),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}

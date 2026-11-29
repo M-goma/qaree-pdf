@@ -1,0 +1,122 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// ملف حديث الفتح
+class RecentFile {
+  final String path;
+  final String name;
+  final int lastPage;
+  final DateTime openedAt;
+
+  RecentFile({
+    required this.path,
+    required this.name,
+    required this.lastPage,
+    required this.openedAt,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'path': path,
+        'name': name,
+        'lastPage': lastPage,
+        'openedAt': openedAt.toIso8601String(),
+      };
+
+  factory RecentFile.fromJson(Map<String, dynamic> j) => RecentFile(
+        path: j['path'] as String,
+        name: j['name'] as String,
+        lastPage: (j['lastPage'] as num?)?.toInt() ?? 1,
+        openedAt: DateTime.tryParse(j['openedAt'] as String? ?? '') ??
+            DateTime.now(),
+      );
+}
+
+/// كل الإعدادات المحفوظة على الجهاز (لا شيء يُرسل للإنترنت)
+class AppPrefs extends ChangeNotifier {
+  AppPrefs._(this._sp);
+  final SharedPreferences _sp;
+
+  static const freeRecentLimit = 5;
+  static const _kRecent = 'recent_files';
+  static const _kPro = 'is_pro';
+  static const _kNight = 'night_mode';
+  static const _kBookmarks = 'bookmarks_'; // + path
+
+  static Future<AppPrefs> load() async =>
+      AppPrefs._(await SharedPreferences.getInstance());
+
+  // ---------- النسخة المدفوعة ----------
+  bool get isPro => _sp.getBool(_kPro) ?? false;
+  Future<void> setPro(bool v) async {
+    await _sp.setBool(_kPro, v);
+    notifyListeners();
+  }
+
+  // ---------- الوضع الليلي ----------
+  bool get nightMode => isPro && (_sp.getBool(_kNight) ?? false);
+  Future<void> setNightMode(bool v) async {
+    await _sp.setBool(_kNight, v);
+    notifyListeners();
+  }
+
+  // ---------- الملفات الحديثة ----------
+  List<RecentFile> get recentFiles {
+    final raw = _sp.getStringList(_kRecent) ?? [];
+    final list = raw
+        .map((s) => RecentFile.fromJson(jsonDecode(s) as Map<String, dynamic>))
+        .toList();
+    return isPro ? list : list.take(freeRecentLimit).toList();
+  }
+
+  int lastPageOf(String path) {
+    final raw = _sp.getStringList(_kRecent) ?? [];
+    for (final s in raw) {
+      final f = RecentFile.fromJson(jsonDecode(s) as Map<String, dynamic>);
+      if (f.path == path) return f.lastPage;
+    }
+    return 1;
+  }
+
+  Future<void> touchRecent(String path, String name, int page) async {
+    final raw = _sp.getStringList(_kRecent) ?? [];
+    final list = raw
+        .map((s) => RecentFile.fromJson(jsonDecode(s) as Map<String, dynamic>))
+        .where((f) => f.path != path)
+        .toList();
+    list.insert(
+      0,
+      RecentFile(
+          path: path, name: name, lastPage: page, openedAt: DateTime.now()),
+    );
+    await _sp.setStringList(
+      _kRecent,
+      list.take(100).map((f) => jsonEncode(f.toJson())).toList(),
+    );
+    notifyListeners();
+  }
+
+  Future<void> removeRecent(String path) async {
+    final raw = _sp.getStringList(_kRecent) ?? [];
+    raw.removeWhere((s) =>
+        (jsonDecode(s) as Map<String, dynamic>)['path'] as String == path);
+    await _sp.setStringList(_kRecent, raw);
+    notifyListeners();
+  }
+
+  // ---------- العلامات المرجعية ----------
+  List<int> bookmarksOf(String path) =>
+      (_sp.getStringList('$_kBookmarks$path') ?? [])
+          .map(int.parse)
+          .toList()
+        ..sort();
+
+  Future<void> toggleBookmark(String path, int page) async {
+    final set = bookmarksOf(path).toSet();
+    set.contains(page) ? set.remove(page) : set.add(page);
+    await _sp.setStringList(
+        '$_kBookmarks$path', set.map((e) => e.toString()).toList());
+    notifyListeners();
+  }
+}
