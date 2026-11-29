@@ -1,25 +1,15 @@
 name: play-upload
-# يرفع ملف AAB المرفق بأي Release جديد إلى Google Play (الاختبار الداخلي افتراضيًا).
+# أي Push إلى الفرع play-upload يرفع ملف AAB الموجود في مجلد upload/ إلى Google Play.
 # يحتاج Secret باسم PLAY_SERVICE_ACCOUNT_JSON (مفتاح حساب الخدمة) له صلاحية على التطبيق في Play Console.
+# المسار: internal (اختبار داخلي) افتراضيًا. لتغييره: متغير المستودع PLAY_TRACK (alpha = اختبار مغلق).
 on:
-  release:
-    types: [published]
+  push:
+    branches: [play-upload]
   workflow_dispatch:
-    inputs:
-      tag:
-        description: "اسم الـ Release (مثال: v1.1.0)"
-        required: true
-      track:
-        description: "internal = اختبار داخلي، alpha = اختبار مغلق، production = إنتاج"
-        required: false
-        default: internal
 
 jobs:
   upload:
     runs-on: ubuntu-latest
-    env:
-      TAG: ${{ inputs.tag || github.event.release.tag_name }}
-      TRACK: ${{ inputs.track || 'internal' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -31,21 +21,14 @@ jobs:
             echo "::error::أضف Secret باسم PLAY_SERVICE_ACCOUNT_JSON في إعدادات المستودع أولًا"
             exit 1
           fi
-
-      - name: Download the AAB from the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          mkdir -p out
-          gh release download "$TAG" --pattern "*.aab" --dir out --repo "$GITHUB_REPOSITORY"
-          ls -lh out
+          ls -lh upload/*.aab
 
       - name: Upload to Google Play
         uses: r0adkll/upload-google-play@v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: com.qareepdf.reader
-          releaseFiles: out/*.aab
-          track: ${{ env.TRACK }}
+          releaseFiles: upload/*.aab
+          track: ${{ vars.PLAY_TRACK || 'internal' }}
           status: completed
           whatsNewDirectory: distribution/whatsnew
