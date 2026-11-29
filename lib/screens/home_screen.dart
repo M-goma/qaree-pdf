@@ -6,8 +6,10 @@ import 'package:flutter/services.dart';
 
 import '../main.dart';
 import '../services/local_library.dart';
+import '../services/pdf_tools.dart';
 import '../services/prefs.dart';
 import '../services/update_service.dart';
+import 'merge_screen.dart';
 import 'pro_screen.dart';
 import 'settings_screen.dart';
 import 'viewer_screen.dart';
@@ -87,6 +89,66 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  Future<void> _runTool(Future<(String, String)?> Function() job, String waitText) async {
+    final nav = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          content: Row(children: [
+            const CircularProgressIndicator(),
+            const SizedBox(width: 16),
+            Expanded(child: Text(waitText)),
+          ]),
+        ),
+      ),
+    );
+    try {
+      final r = await job();
+      nav.pop();
+      if (r == null) return;
+      final (path, name) = r;
+      await prefs.touchRecent(path, name, 1);
+      nav.push(MaterialPageRoute(builder: (_) => ViewerScreen(path: path, name: name)));
+    } on PdfToolException catch (e) {
+      nav.pop();
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
+  /// الماسح الضوئي: مجاني للجميع
+  Future<void> _scan() async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final r = await PdfTools.scan();
+      if (r == null || !mounted) return;
+      final (path, name) = r;
+      await prefs.touchRecent(path, name, 1);
+      if (!mounted) return;
+      Navigator.of(context)
+          .push(MaterialPageRoute(builder: (_) => ViewerScreen(path: path, name: name)));
+    } on PdfToolException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
+  /// صور من المعرض ← PDF: مجاني للجميع
+  Future<void> _images() async {
+    final picked = await FilePicker.pickFiles(type: FileType.image);
+    final paths = [for (final f in picked) if (f.path != null) f.path!];
+    if (paths.isEmpty || !mounted) return;
+    await _runTool(() => PdfTools.imagesToPdf(paths), 'جارٍ تحويل ${paths.length} صورة إلى PDF...');
+  }
+
+  /// دمج الملفات: ضمن النسخة الكاملة
+  void _merge() {
+    if (!requirePro(context)) return;
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MergeScreen()));
+  }
+
   Future<void> _pickFile() async {
     final res = await FilePicker.pickFile(
       type: FileType.custom,
@@ -157,6 +219,13 @@ class _HomeScreenState extends State<HomeScreen> {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
             children: [
               if (!prefs.isPurchased) _ProBanner(onTap: () => openProScreen(context)),
+              const SizedBox(height: 8),
+              _ToolsRow(
+                onOpen: _pickFile,
+                onScan: _scan,
+                onImages: _images,
+                onMerge: _merge,
+              ),
               const SizedBox(height: 8),
               Text('الملفات الأخيرة',
                   style: Theme.of(context).textTheme.titleMedium),
@@ -256,6 +325,57 @@ class _ProBanner extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+
+class _ToolsRow extends StatelessWidget {
+  const _ToolsRow({
+    required this.onOpen,
+    required this.onScan,
+    required this.onImages,
+    required this.onMerge,
+  });
+  final VoidCallback onOpen, onScan, onImages, onMerge;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    Widget tile(IconData icon, String label, VoidCallback onTap, Color color) =>
+        Expanded(
+          child: Card(
+            margin: const EdgeInsets.symmetric(horizontal: 4),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    CircleAvatar(
+                      radius: 22,
+                      backgroundColor: color.withValues(alpha: .12),
+                      child: Icon(icon, color: color),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(label,
+                        maxLines: 1,
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+    return Row(
+      children: [
+        tile(Icons.folder_open, 'فتح ملف', onOpen, scheme.primary),
+        tile(Icons.document_scanner, 'مسح ضوئي', onScan, const Color(0xFF1565C0)),
+        tile(Icons.photo_library, 'صور إلى PDF', onImages, const Color(0xFF2E7D32)),
+        tile(Icons.merge_type, 'دمج ملفات', onMerge, const Color(0xFF6A1B9A)),
+      ],
     );
   }
 }
