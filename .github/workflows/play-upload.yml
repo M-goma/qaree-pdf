@@ -1,0 +1,34 @@
+name: play-upload
+# أي Push إلى الفرع play-upload يرفع ملف AAB الموجود في مجلد upload/ إلى Google Play.
+# يحتاج Secret باسم PLAY_SERVICE_ACCOUNT_JSON (مفتاح حساب الخدمة) له صلاحية على التطبيق في Play Console.
+# المسار: internal (اختبار داخلي) افتراضيًا. لتغييره: متغير المستودع PLAY_TRACK (alpha = اختبار مغلق).
+on:
+  push:
+    branches: [play-upload]
+  workflow_dispatch:
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the Play key exists
+        env:
+          KEY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::error::أضف Secret باسم PLAY_SERVICE_ACCOUNT_JSON في إعدادات المستودع أولًا"
+            exit 1
+          fi
+          ls -lh upload/*.aab
+
+      - name: Upload to Google Play
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.qareepdf.reader
+          releaseFiles: upload/*.aab
+          track: ${{ vars.PLAY_TRACK || 'internal' }}
+          status: completed
+          whatsNewDirectory: distribution/whatsnew
