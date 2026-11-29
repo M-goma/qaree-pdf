@@ -27,9 +27,13 @@ class PdfTools {
   /// الماسح الضوئي من Google (يقص الورقة ويعدّل الإضاءة تلقائيًا)
   /// [onDownloading]: يُستدعى أول مرة أثناء تحميل الإضافة من Google (النسبة أو -1)
   /// يعيد (المسار، الاسم) أو null لو ألغى المستخدم
-  static Future<(String, String)?> scan({void Function(int percent)? onDownloading}) async {
+  static Future<(String, String)?> scan({
+    void Function(int percent)? onDownloading,
+  }) async {
     _scanChannel.setMethodCallHandler((call) async {
-      if (call.method == 'downloading') onDownloading?.call(call.arguments as int? ?? -1);
+      if (call.method == 'downloading') {
+        onDownloading?.call(call.arguments as int? ?? -1);
+      }
     });
     try {
       final path = await _scanChannel.invokeMethod<String>('scan');
@@ -43,15 +47,19 @@ class PdfTools {
       return (out, out.split('/').last);
     } on PlatformException catch (e) {
       throw PdfToolException(
-          'تعذّر تشغيل الماسح الضوئي: ${e.message ?? e.code}\n'
-          'جرّب تحديث «خدمات Google Play» من المتجر، أو استخدم «صور إلى PDF».');
+        'تعذّر تشغيل الماسح الضوئي: ${e.message ?? e.code}\n'
+        'جرّب تحديث «خدمات Google Play» من المتجر، أو استخدم «صور إلى PDF».',
+      );
     } finally {
       _scanChannel.setMethodCallHandler(null);
     }
   }
 
   /// تحويل صور من المعرض إلى ملف PDF واحد (كل صورة صفحة)
-  static Future<(String, String)> imagesToPdf(List<String> paths, {String? outPath}) async {
+  static Future<(String, String)> imagesToPdf(
+    List<String> paths, {
+    String? outPath,
+  }) async {
     if (paths.isEmpty) throw PdfToolException('لم تُختر أي صورة');
     final pages = <PdfPage>[];
     final docs = <PdfDocument>[];
@@ -84,7 +92,10 @@ class PdfTools {
   }
 
   /// دمج عدة ملفات PDF بالترتيب المعطى
-  static Future<(String, String)> merge(List<String> paths, {String? outPath}) async {
+  static Future<(String, String)> merge(
+    List<String> paths, {
+    String? outPath,
+  }) async {
     if (paths.length < 2) throw PdfToolException('اختر ملفين على الأقل');
     final docs = <PdfDocument>[];
     try {
@@ -96,7 +107,8 @@ class PdfTools {
           pages.addAll(d.pages);
         } catch (_) {
           throw PdfToolException(
-              'تعذّر فتح «${p.split('/').last}». قد يكون تالفًا أو محميًا بكلمة مرور.');
+            'تعذّر فتح «${p.split('/').last}». قد يكون تالفًا أو محميًا بكلمة مرور.',
+          );
         }
       }
       final name = 'ملف مدمج ${_stamp()}.pdf';
@@ -113,7 +125,10 @@ class PdfTools {
   /// ترتيب جديد للصفحات مع التدوير: [(رقم الصفحة الأصلي من 0، عدد مرات التدوير 90°)]
   /// يُستخدم للحذف وإعادة الترتيب والتدوير واستخراج صفحات معيّنة
   static Future<void> rearrange(
-      String sourcePath, List<(int, int)> order, String outPath) async {
+    String sourcePath,
+    List<(int, int)> order,
+    String outPath,
+  ) async {
     if (order.isEmpty) throw PdfToolException('لا بد من صفحة واحدة على الأقل');
     final src = await PdfDocument.openFile(sourcePath);
     final keep = <PdfDocument>[src];
@@ -133,7 +148,10 @@ class PdfTools {
   }
 
   static Future<void> _write(
-      List<PdfPage> pages, String out, List<PdfDocument> keepAlive) async {
+    List<PdfPage> pages,
+    String out,
+    List<PdfDocument> keepAlive,
+  ) async {
     final doc = await PdfDocument.createNew(sourceName: out);
     keepAlive.add(doc);
     doc.pages = pages;

@@ -9,6 +9,8 @@ import '../services/local_library.dart';
 import '../services/pdf_tools.dart';
 import '../services/prefs.dart';
 import '../services/update_service.dart';
+import '../ui/app_theme.dart';
+import '../ui/motion.dart';
 import 'merge_screen.dart';
 import 'pro_screen.dart';
 import 'settings_screen.dart';
@@ -57,7 +59,9 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           actions: [
             FilledButton(
-                onPressed: () => Navigator.pop(ctx), child: const Text('ابدأ الآن')),
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('ابدأ الآن'),
+            ),
           ],
         ),
       );
@@ -75,7 +79,9 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(ctx), child: const Text('لاحقًا')),
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('لاحقًا'),
+            ),
             FilledButton(
               onPressed: () {
                 Navigator.pop(ctx);
@@ -89,7 +95,10 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Future<void> _runTool(Future<(String, String)?> Function() job, String waitText) async {
+  Future<void> _runTool(
+    Future<(String, String)?> Function() job,
+    String waitText,
+  ) async {
     final nav = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
     showDialog<void>(
@@ -98,11 +107,13 @@ class _HomeScreenState extends State<HomeScreen> {
       builder: (_) => PopScope(
         canPop: false,
         child: AlertDialog(
-          content: Row(children: [
-            const CircularProgressIndicator(),
-            const SizedBox(width: 16),
-            Expanded(child: Text(waitText)),
-          ]),
+          content: Row(
+            children: [
+              const CircularProgressIndicator(),
+              const SizedBox(width: 16),
+              Expanded(child: Text(waitText)),
+            ],
+          ),
         ),
       ),
     );
@@ -112,7 +123,11 @@ class _HomeScreenState extends State<HomeScreen> {
       if (r == null) return;
       final (path, name) = r;
       await prefs.touchRecent(path, name, 1);
-      nav.push(MaterialPageRoute(builder: (_) => ViewerScreen(path: path, name: name)));
+      nav.push(
+        MaterialPageRoute(
+          builder: (_) => ViewerScreen(path: path, name: name),
+        ),
+      );
     } on PdfToolException catch (e) {
       nav.pop();
       messenger.showSnackBar(SnackBar(content: Text(e.message)));
@@ -124,21 +139,30 @@ class _HomeScreenState extends State<HomeScreen> {
     final messenger = ScaffoldMessenger.of(context);
     try {
       var shown = false;
-      final r = await PdfTools.scan(onDownloading: (pct) {
-        if (shown) return;
-        shown = true;
-        messenger.showSnackBar(const SnackBar(
-          duration: Duration(seconds: 20),
-          content: Text('جارٍ تجهيز الماسح الضوئي لأول مرة من Google... لحظات وتفتح الكاميرا'),
-        ));
-      });
+      final r = await PdfTools.scan(
+        onDownloading: (pct) {
+          if (shown) return;
+          shown = true;
+          messenger.showSnackBar(
+            const SnackBar(
+              duration: Duration(seconds: 20),
+              content: Text(
+                'جارٍ تجهيز الماسح الضوئي لأول مرة من Google... لحظات وتفتح الكاميرا',
+              ),
+            ),
+          );
+        },
+      );
       messenger.hideCurrentSnackBar();
       if (r == null || !mounted) return;
       final (path, name) = r;
       await prefs.touchRecent(path, name, 1);
       if (!mounted) return;
-      Navigator.of(context)
-          .push(MaterialPageRoute(builder: (_) => ViewerScreen(path: path, name: name)));
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => ViewerScreen(path: path, name: name),
+        ),
+      );
     } on PdfToolException catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(e.message)));
     }
@@ -147,15 +171,22 @@ class _HomeScreenState extends State<HomeScreen> {
   /// صور من المعرض ← PDF: مجاني للجميع
   Future<void> _images() async {
     final picked = await FilePicker.pickFiles(type: FileType.image);
-    final paths = [for (final f in picked) if (f.path != null) f.path!];
+    final paths = [
+      for (final f in picked)
+        if (f.path != null) f.path!,
+    ];
     if (paths.isEmpty || !mounted) return;
-    await _runTool(() => PdfTools.imagesToPdf(paths), 'جارٍ تحويل ${paths.length} صورة إلى PDF...');
+    await _runTool(
+      () => PdfTools.imagesToPdf(paths),
+      'جارٍ تحويل ${paths.length} صورة إلى PDF...',
+    );
   }
 
   /// دمج الملفات: ضمن النسخة الكاملة
   void _merge() {
     if (!requirePro(context)) return;
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MergeScreen()));
+    Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => const MergeScreen()));
   }
 
   Future<void> _pickFile() async {
@@ -184,12 +215,14 @@ class _HomeScreenState extends State<HomeScreen> {
       prefs.removeRecent(path);
       return;
     }
-    Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => ViewerScreen(
-        path: path,
-        name: name ?? path.split(Platform.pathSeparator).last,
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ViewerScreen(
+          path: path,
+          name: name ?? path.split(Platform.pathSeparator).last,
+        ),
       ),
-    ));
+    );
   }
 
   @override
@@ -204,9 +237,13 @@ class _HomeScreenState extends State<HomeScreen> {
             title: const Text('قارئ PDF'),
             actions: [
               IconButton(
-                tooltip: prefs.isPurchased ? 'النسخة الكاملة مفعّلة' : 'النسخة الكاملة',
+                tooltip: prefs.isPurchased
+                    ? 'النسخة الكاملة مفعّلة'
+                    : 'النسخة الكاملة',
                 icon: Icon(
-                  prefs.isPurchased ? Icons.workspace_premium : Icons.star_outline,
+                  prefs.isPurchased
+                      ? Icons.workspace_premium
+                      : Icons.star_outline,
                   color: prefs.isPurchased ? Colors.amber : null,
                 ),
                 onPressed: () => openProScreen(context),
@@ -214,8 +251,10 @@ class _HomeScreenState extends State<HomeScreen> {
               IconButton(
                 tooltip: 'الإعدادات',
                 icon: const Icon(Icons.settings_outlined),
-                onPressed: () => Navigator.push(context,
-                    MaterialPageRoute(builder: (_) => const SettingsScreen())),
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const SettingsScreen()),
+                ),
               ),
             ],
           ),
@@ -227,34 +266,80 @@ class _HomeScreenState extends State<HomeScreen> {
           body: ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
             children: [
-              if (!prefs.isPurchased) _ProBanner(onTap: () => openProScreen(context)),
-              const SizedBox(height: 8),
+              if (!prefs.isPurchased)
+                FadeSlideIn(
+                  child: _ProBanner(onTap: () => openProScreen(context)),
+                ),
+              const SizedBox(height: 12),
               _ToolsRow(
                 onOpen: _pickFile,
                 onScan: _scan,
                 onImages: _images,
                 onMerge: _merge,
               ),
-              const SizedBox(height: 8),
-              Text('الملفات الأخيرة',
-                  style: Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: 16),
+              FadeSlideIn(
+                index: 5,
+                child: Text(
+                  'الملفات الأخيرة',
+                  style: Theme.of(context).textTheme.titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w700),
+                ),
+              ),
               const SizedBox(height: 8),
               if (recent.isEmpty)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 64),
                   child: Column(
                     children: [
-                      Icon(Icons.picture_as_pdf,
-                          size: 72, color: scheme.primary.withValues(alpha: .5)),
+                      Float3D(
+                        child: Container(
+                          width: 110,
+                          height: 110,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(28),
+                            gradient: LinearGradient(
+                              colors: [
+                                scheme.primary,
+                                appThemes[prefs.themeIndex.clamp(
+                                      0,
+                                      appThemes.length - 1,
+                                    )]
+                                    .accent,
+                              ],
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: scheme.primary.withValues(alpha: .35),
+                                blurRadius: 30,
+                                offset: const Offset(0, 16),
+                              ),
+                            ],
+                          ),
+                          child: const Icon(
+                            Icons.picture_as_pdf,
+                            size: 60,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
                       const SizedBox(height: 12),
                       const Text('لا توجد ملفات بعد'),
                       const SizedBox(height: 4),
-                      Text('اضغط "فتح ملف" لبدء القراءة',
-                          style: TextStyle(color: scheme.outline)),
+                      Text(
+                        'اضغط "فتح ملف" لبدء القراءة',
+                        style: TextStyle(color: scheme.outline),
+                      ),
                     ],
                   ),
                 ),
-              for (final f in recent) _RecentTile(file: f, onOpen: _openPath),
+              for (final (i, f) in recent.indexed)
+                FadeSlideIn(
+                  key: ValueKey(f.path),
+                  index: 6 + i,
+                  child: _RecentTile(file: f, onOpen: _openPath),
+                ),
               if (!prefs.isPro && recent.length >= AppPrefs.freeRecentLimit)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
@@ -279,16 +364,33 @@ class _RecentTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      child: ListTile(
-        leading: const Icon(Icons.picture_as_pdf, color: Color(0xFFC62828)),
-        title: Text(file.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-        subtitle: Text('توقفت عند صفحة ${file.lastPage}'),
-        onTap: () => onOpen(file.path, name: file.name),
-        trailing: IconButton(
-          tooltip: 'إزالة من القائمة',
-          icon: const Icon(Icons.close),
-          onPressed: () => LocalLibrary.remove(file.path),
+    final scheme = Theme.of(context).colorScheme;
+    return Tilt3D(
+      maxAngle: 0.08,
+      onTap: () => onOpen(file.path, name: file.name),
+      child: Card(
+        child: ListTile(
+          leading: Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: scheme.primary.withValues(alpha: .12),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(Icons.picture_as_pdf, color: scheme.primary),
+          ),
+          title: Text(
+            file.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          subtitle: Text('توقفت عند صفحة ${file.lastPage}'),
+          trailing: IconButton(
+            tooltip: 'إزالة من القائمة',
+            icon: const Icon(Icons.close),
+            onPressed: () => LocalLibrary.remove(file.path),
+          ),
         ),
       ),
     );
@@ -302,34 +404,49 @@ class _ProBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Card(
-      color: scheme.primaryContainer,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: onTap,
+    final t = appThemes[prefs.themeIndex.clamp(0, appThemes.length - 1)];
+    return Tilt3D(
+      maxAngle: 0.1,
+      onTap: onTap,
+      child: AnimatedGradient(
+        colors: [scheme.primary, t.accent],
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Row(
             children: [
-              Icon(prefs.inTrial ? Icons.card_giftcard : Icons.workspace_premium,
-                  color: Colors.amber, size: 36),
-              const SizedBox(width: 12),
+              Spin3D(
+                seconds: 6,
+                child: Icon(
+                  prefs.inTrial ? Icons.card_giftcard : Icons.workspace_premium,
+                  color: Colors.amberAccent,
+                  size: 40,
+                ),
+              ),
+              const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                        prefs.inTrial
-                            ? 'تجربة مجانية: متبقٍّ ${daysAr(prefs.trialDaysLeft)}'
-                            : 'النسخة الكاملة مدى الحياة',
-                        style: Theme.of(context).textTheme.titleSmall),
-                    Text(prefs.inTrial
-                        ? 'احتفظ بالتوقيع والتعديل للأبد بدفعة واحدة ${purchases.priceLabel}'
-                        : 'التوقيع، التعديل، البحث، الوضع الليلي — بدفعة واحدة ${purchases.priceLabel}'),
+                      prefs.inTrial
+                          ? 'تجربة مجانية: متبقٍّ ${daysAr(prefs.trialDaysLeft)}'
+                          : 'النسخة الكاملة مدى الحياة',
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      prefs.inTrial
+                          ? 'احتفظ بالتوقيع والتعديل للأبد بدفعة واحدة ${purchases.priceLabel}'
+                          : 'التوقيع، التعديل، البحث، الوضع الليلي — بدفعة واحدة ${purchases.priceLabel}',
+                      style: const TextStyle(color: Colors.white, height: 1.5),
+                    ),
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_left),
+              const Icon(Icons.chevron_left, color: Colors.white),
             ],
           ),
         ),
@@ -337,7 +454,6 @@ class _ProBanner extends StatelessWidget {
     );
   }
 }
-
 
 class _ToolsRow extends StatelessWidget {
   const _ToolsRow({
@@ -351,28 +467,51 @@ class _ToolsRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    var n = 0;
     Widget tile(IconData icon, String label, VoidCallback onTap, Color color) =>
         Expanded(
-          child: Card(
-            margin: const EdgeInsets.symmetric(horizontal: 4),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(12),
+          child: FadeSlideIn(
+            index: ++n,
+            child: Tilt3D(
               onTap: onTap,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    CircleAvatar(
-                      radius: 22,
-                      backgroundColor: color.withValues(alpha: .12),
-                      child: Icon(icon, color: color),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(label,
+              child: Card(
+                margin: const EdgeInsets.symmetric(horizontal: 4),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 48,
+                        height: 48,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [color.withValues(alpha: .75), color],
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: color.withValues(alpha: .35),
+                              blurRadius: 10,
+                              offset: const Offset(0, 5),
+                            ),
+                          ],
+                        ),
+                        child: Icon(icon, color: Colors.white),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        label,
                         maxLines: 1,
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                  ],
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -381,8 +520,18 @@ class _ToolsRow extends StatelessWidget {
     return Row(
       children: [
         tile(Icons.folder_open, 'فتح ملف', onOpen, scheme.primary),
-        tile(Icons.document_scanner, 'مسح ضوئي', onScan, const Color(0xFF1565C0)),
-        tile(Icons.photo_library, 'صور إلى PDF', onImages, const Color(0xFF2E7D32)),
+        tile(
+          Icons.document_scanner,
+          'مسح ضوئي',
+          onScan,
+          const Color(0xFF1565C0),
+        ),
+        tile(
+          Icons.photo_library,
+          'صور إلى PDF',
+          onImages,
+          const Color(0xFF2E7D32),
+        ),
         tile(Icons.merge_type, 'دمج ملفات', onMerge, const Color(0xFF6A1B9A)),
       ],
     );

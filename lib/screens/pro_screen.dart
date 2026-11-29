@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../main.dart';
 import '../services/prefs.dart' show daysAr;
+import '../ui/motion.dart';
 
 void openProScreen(BuildContext context) {
   Navigator.of(context)
@@ -41,14 +42,34 @@ class ProScreen extends StatelessWidget {
           body: ListView(
             padding: const EdgeInsets.all(24),
             children: [
-              const Icon(Icons.workspace_premium, size: 80, color: Colors.amber),
+              Center(
+                child: Spin3D(
+                  seconds: 4,
+                  child: Container(
+                    width: 110,
+                    height: 110,
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: RadialGradient(
+                        center: Alignment(-0.35, -0.4),
+                        colors: [Color(0xFFFFF59D), Color(0xFFFFC107), Color(0xFFFF8F00)],
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                            color: Color(0x66FF8F00), blurRadius: 30, offset: Offset(0, 14)),
+                      ],
+                    ),
+                    child: const Icon(Icons.workspace_premium, size: 64, color: Colors.white),
+                  ),
+                ),
+              ),
               const SizedBox(height: 12),
               Text(
                 prefs.isPurchased
                     ? 'شكرًا لك! النسخة الكاملة مفعّلة'
                     : prefs.inTrial
-                        ? 'أنت في التجربة المجانية 🎁\nمتبقٍّ ${daysAr(prefs.trialDaysLeft)}'
-                        : 'ادفع مرة واحدة واستمتع للأبد',
+                    ? 'أنت في التجربة المجانية 🎁\nمتبقٍّ ${daysAr(prefs.trialDaysLeft)}'
+                    : 'ادفع مرة واحدة واستمتع للأبد',
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.headlineSmall,
               ),
@@ -72,15 +93,19 @@ class ProScreen extends StatelessWidget {
               if (!prefs.isPurchased) ...[
                 FilledButton(
                   style: FilledButton.styleFrom(
-                      minimumSize: const Size.fromHeight(56)),
+                    minimumSize: const Size.fromHeight(56),
+                  ),
                   onPressed: purchases.busy ? null : purchases.buy,
                   child: purchases.busy
                       ? const SizedBox(
                           width: 24,
                           height: 24,
-                          child: CircularProgressIndicator(strokeWidth: 2))
-                      : Text('شراء مدى الحياة — ${purchases.priceLabel}',
-                          style: const TextStyle(fontSize: 18)),
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Text(
+                          'شراء مدى الحياة — ${purchases.priceLabel}',
+                          style: const TextStyle(fontSize: 18),
+                        ),
                 ),
                 const SizedBox(height: 8),
                 TextButton(
@@ -91,9 +116,11 @@ class ProScreen extends StatelessWidget {
               if (purchases.lastError != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
-                  child: Text(purchases.lastError!,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: scheme.error)),
+                  child: Text(
+                    purchases.lastError!,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: scheme.error),
+                  ),
                 ),
             ],
           ),

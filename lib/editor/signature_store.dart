@@ -15,18 +15,21 @@ class SignatureStore {
 
   static Future<List<File>> list() async {
     final d = await _dir();
-    final files = d
-        .listSync()
-        .whereType<File>()
-        .where((f) => f.path.endsWith('.png'))
-        .toList()
-      ..sort((a, b) => b.path.compareTo(a.path));
+    final files =
+        d
+            .listSync()
+            .whereType<File>()
+            .where((f) => f.path.endsWith('.png'))
+            .toList()
+          ..sort((a, b) => b.path.compareTo(a.path));
     return files;
   }
 
   static Future<File> save(Uint8List png) async {
     final d = await _dir();
-    final f = File('${d.path}/sig_${DateTime.now().millisecondsSinceEpoch}.png');
+    final f = File(
+      '${d.path}/sig_${DateTime.now().millisecondsSinceEpoch}.png',
+    );
     await f.writeAsBytes(png);
     return f;
   }

@@ -54,7 +54,8 @@ class PurchaseService extends ChangeNotifier {
   Future<void> buy() async {
     lastError = null;
     if (!available || product == null) {
-      lastError = 'المتجر غير متاح الآن. تأكد من الاتصال بالإنترنت وحساب Google Play.';
+      lastError =
+          'المتجر غير متاح الآن. تأكد من الاتصال بالإنترنت وحساب Google Play.';
       notifyListeners();
       return;
     }

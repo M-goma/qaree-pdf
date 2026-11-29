@@ -26,19 +26,19 @@ class RecentFile {
   });
 
   Map<String, dynamic> toJson() => {
-        'path': path,
-        'name': name,
-        'lastPage': lastPage,
-        'openedAt': openedAt.toIso8601String(),
-      };
+    'path': path,
+    'name': name,
+    'lastPage': lastPage,
+    'openedAt': openedAt.toIso8601String(),
+  };
 
   factory RecentFile.fromJson(Map<String, dynamic> j) => RecentFile(
-        path: j['path'] as String,
-        name: j['name'] as String,
-        lastPage: (j['lastPage'] as num?)?.toInt() ?? 1,
-        openedAt: DateTime.tryParse(j['openedAt'] as String? ?? '') ??
-            DateTime.now(),
-      );
+    path: j['path'] as String,
+    name: j['name'] as String,
+    lastPage: (j['lastPage'] as num?)?.toInt() ?? 1,
+    openedAt:
+        DateTime.tryParse(j['openedAt'] as String? ?? '') ?? DateTime.now(),
+  );
 }
 
 /// كل الإعدادات المحفوظة على الجهاز (لا شيء يُرسل للإنترنت)
@@ -56,6 +56,9 @@ class AppPrefs extends ChangeNotifier {
   static const _kTrialWelcomed = 'trial_welcomed';
   static const _kTrialEndNotified = 'trial_end_notified';
   static const trialDays = 14;
+  static const _kTheme = 'theme_index';
+  static const _kThemeMode = 'theme_mode'; // 0 تلقائي، 1 فاتح، 2 داكن
+  static const _kOnboarded = 'onboarded';
 
   static Future<AppPrefs> load() async =>
       AppPrefs._(await SharedPreferences.getInstance());
@@ -76,7 +79,8 @@ class AppPrefs extends ChangeNotifier {
     final now = DateTime.now().millisecondsSinceEpoch;
     final lastSeen = _sp.getInt(_kLastSeen) ?? now;
     // حماية بسيطة من إرجاع تاريخ الجهاز للخلف
-    if (now < start || now < lastSeen - const Duration(days: 1).inMilliseconds) {
+    if (now < start ||
+        now < lastSeen - const Duration(days: 1).inMilliseconds) {
       return 0;
     }
     final used = Duration(milliseconds: now - start).inHours / 24;
@@ -108,6 +112,25 @@ class AppPrefs extends ChangeNotifier {
 
   Future<void> setPro(bool v) async {
     await _sp.setBool(_kPro, v);
+    notifyListeners();
+  }
+
+  // ---------- المظهر ----------
+  int get themeIndex => _sp.getInt(_kTheme) ?? 0;
+  Future<void> setThemeIndex(int i) async {
+    await _sp.setInt(_kTheme, i);
+    notifyListeners();
+  }
+
+  int get themeModeIndex => _sp.getInt(_kThemeMode) ?? 0;
+  Future<void> setThemeMode(int i) async {
+    await _sp.setInt(_kThemeMode, i);
+    notifyListeners();
+  }
+
+  bool get onboarded => _sp.getBool(_kOnboarded) ?? false;
+  Future<void> setOnboarded() async {
+    await _sp.setBool(_kOnboarded, true);
     notifyListeners();
   }
 
@@ -145,7 +168,11 @@ class AppPrefs extends ChangeNotifier {
     list.insert(
       0,
       RecentFile(
-          path: path, name: name, lastPage: page, openedAt: DateTime.now()),
+        path: path,
+        name: name,
+        lastPage: page,
+        openedAt: DateTime.now(),
+      ),
     );
     await _sp.setStringList(
       _kRecent,
@@ -161,24 +188,25 @@ class AppPrefs extends ChangeNotifier {
 
   Future<void> removeRecent(String path) async {
     final raw = _sp.getStringList(_kRecent) ?? [];
-    raw.removeWhere((s) =>
-        (jsonDecode(s) as Map<String, dynamic>)['path'] as String == path);
+    raw.removeWhere(
+      (s) => (jsonDecode(s) as Map<String, dynamic>)['path'] as String == path,
+    );
     await _sp.setStringList(_kRecent, raw);
     notifyListeners();
   }
 
   // ---------- العلامات المرجعية ----------
   List<int> bookmarksOf(String path) =>
-      (_sp.getStringList('$_kBookmarks$path') ?? [])
-          .map(int.parse)
-          .toList()
+      (_sp.getStringList('$_kBookmarks$path') ?? []).map(int.parse).toList()
         ..sort();
 
   Future<void> toggleBookmark(String path, int page) async {
     final set = bookmarksOf(path).toSet();
     set.contains(page) ? set.remove(page) : set.add(page);
     await _sp.setStringList(
-        '$_kBookmarks$path', set.map((e) => e.toString()).toList());
+      '$_kBookmarks$path',
+      set.map((e) => e.toString()).toList(),
+    );
     notifyListeners();
   }
 }

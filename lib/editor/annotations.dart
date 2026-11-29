@@ -19,7 +19,8 @@ class InkAnnot extends Annot {
 
   @override
   InkAnnot clone() =>
-      InkAnnot(color: color, width: width, highlight: highlight)..points.addAll(points);
+      InkAnnot(color: color, width: width, highlight: highlight)
+        ..points.addAll(points);
 
   /// هل اللمسة قريبة من هذا الخط؟ (للممحاة)
   bool hitTest(Offset p, Size page, {double tolerance = 14}) {
@@ -47,12 +48,20 @@ sealed class BoxAnnot extends Annot {
   void scaleBy(double f);
 
   Rect rect(Size page) => Rect.fromLTWH(
-      pos.dx * page.width, pos.dy * page.height, box.width * page.width,
-      box.height * page.height);
+    pos.dx * page.width,
+    pos.dy * page.height,
+    box.width * page.width,
+    box.height * page.height,
+  );
 }
 
 class TextAnnot extends BoxAnnot {
-  TextAnnot(super.pos, {required this.text, required this.color, this.size = 0.035});
+  TextAnnot(
+    super.pos, {
+    required this.text,
+    required this.color,
+    this.size = 0.035,
+  });
   String text;
   Color color;
   double size; // حجم الخط كنسبة من عرض الصفحة
@@ -105,22 +114,28 @@ class ReplaceAnnot extends BoxAnnot {
   void scaleBy(double f) => fontSize = (fontSize * f).clamp(0.008, 0.2);
 
   @override
-  ReplaceAnnot clone() => ReplaceAnnot(pos,
-      size: box,
-      text: text,
-      background: background,
-      color: color,
-      fontSize: fontSize,
-      serif: serif,
-      bold: bold,
-      lines: lines);
+  ReplaceAnnot clone() => ReplaceAnnot(
+    pos,
+    size: box,
+    text: text,
+    background: background,
+    color: color,
+    fontSize: fontSize,
+    serif: serif,
+    bold: bold,
+    lines: lines,
+  );
 }
 
 bool _isRtl(String s) => RegExp(r'[؀-ۿ]').hasMatch(s);
 
 /// يرسم كل التعديلات على Canvas بحجم الصفحة المعطى (للشاشة وللتصدير)
-void paintAnnots(Canvas canvas, Size page, List<Annot> annots,
-    {BoxAnnot? selected}) {
+void paintAnnots(
+  Canvas canvas,
+  Size page,
+  List<Annot> annots, {
+  BoxAnnot? selected,
+}) {
   for (final a in annots) {
     switch (a) {
       case InkAnnot():
@@ -133,15 +148,22 @@ void paintAnnots(Canvas canvas, Size page, List<Annot> annots,
           ..style = PaintingStyle.stroke
           ..blendMode = a.highlight ? BlendMode.multiply : BlendMode.srcOver;
         final path = Path()
-          ..moveTo(a.points.first.dx * page.width, a.points.first.dy * page.height);
+          ..moveTo(
+            a.points.first.dx * page.width,
+            a.points.first.dy * page.height,
+          );
         for (final p in a.points.skip(1)) {
           path.lineTo(p.dx * page.width, p.dy * page.height);
         }
         if (a.points.length == 1) {
           canvas.drawCircle(
-              Offset(a.points.first.dx * page.width, a.points.first.dy * page.height),
-              paint.strokeWidth / 2,
-              paint..style = PaintingStyle.fill);
+            Offset(
+              a.points.first.dx * page.width,
+              a.points.first.dy * page.height,
+            ),
+            paint.strokeWidth / 2,
+            paint..style = PaintingStyle.fill,
+          );
         } else {
           canvas.drawPath(path, paint);
         }
@@ -150,9 +172,10 @@ void paintAnnots(Canvas canvas, Size page, List<Annot> annots,
           text: TextSpan(
             text: a.text,
             style: TextStyle(
-                color: a.color,
-                fontSize: a.size * page.width,
-                fontWeight: FontWeight.w500),
+              color: a.color,
+              fontSize: a.size * page.width,
+              fontWeight: FontWeight.w500,
+            ),
           ),
           textDirection: _isRtl(a.text) ? TextDirection.rtl : TextDirection.ltr,
         )..layout();
@@ -161,29 +184,33 @@ void paintAnnots(Canvas canvas, Size page, List<Annot> annots,
       case ReplaceAnnot():
         final r = a.rect(page);
         // غطِّ الكلام القديم (مع هامش بسيط لإخفاء الحواف)
-        canvas.drawRect(r.inflate(page.width * 0.0015), Paint()..color = a.background);
+        canvas.drawRect(
+          r.inflate(page.width * 0.0015),
+          Paint()..color = a.background,
+        );
         if (a.text.trim().isEmpty) break;
         final rtl = _isRtl(a.text);
         var fs = a.fontSize * page.width;
         TextPainter layout(double size) => TextPainter(
-              text: TextSpan(
-                text: a.text,
-                style: TextStyle(
-                  color: a.color,
-                  fontSize: size,
-                  height: 1.15,
-                  fontFamily: a.serif ? 'NotoNaskhArabic' : 'NotoSansArabic',
-                  fontWeight: a.bold ? FontWeight.w700 : FontWeight.w400,
-                ),
-              ),
-              textAlign: rtl ? TextAlign.right : TextAlign.left,
-              textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
-              maxLines: a.lines,
-            )..layout(maxWidth: a.lines > 1 ? r.width : double.infinity);
+          text: TextSpan(
+            text: a.text,
+            style: TextStyle(
+              color: a.color,
+              fontSize: size,
+              height: 1.15,
+              fontFamily: a.serif ? 'NotoNaskhArabic' : 'NotoSansArabic',
+              fontWeight: a.bold ? FontWeight.w700 : FontWeight.w400,
+            ),
+          ),
+          textAlign: rtl ? TextAlign.right : TextAlign.left,
+          textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
+          maxLines: a.lines,
+        )..layout(maxWidth: a.lines > 1 ? r.width : double.infinity);
         var tp = layout(fs);
         // صغّر الخط قليلًا لو النص الجديد أطول من المساحة
         var tries = 0;
-        while ((tp.width > r.width * 1.02 || tp.didExceedMaxLines) && tries < 12) {
+        while ((tp.width > r.width * 1.02 || tp.didExceedMaxLines) &&
+            tries < 12) {
           fs *= 0.92;
           tp = layout(fs);
           tries++;
@@ -195,10 +222,20 @@ void paintAnnots(Canvas canvas, Size page, List<Annot> annots,
         final w = a.width * page.width;
         final h = w * a.image.height / a.image.width;
         a.box = Size(a.width, h / page.height);
-        final dst = Rect.fromLTWH(a.pos.dx * page.width, a.pos.dy * page.height, w, h);
+        final dst = Rect.fromLTWH(
+          a.pos.dx * page.width,
+          a.pos.dy * page.height,
+          w,
+          h,
+        );
         canvas.drawImageRect(
           a.image,
-          Rect.fromLTWH(0, 0, a.image.width.toDouble(), a.image.height.toDouble()),
+          Rect.fromLTWH(
+            0,
+            0,
+            a.image.width.toDouble(),
+            a.image.height.toDouble(),
+          ),
           dst,
           Paint()..filterQuality = FilterQuality.high,
         );

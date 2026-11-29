@@ -69,10 +69,13 @@ class _ViewerScreenState extends State<ViewerScreen> {
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('إلغاء'),
+          ),
           FilledButton(
-              onPressed: () => Navigator.pop(ctx, int.tryParse(ctrl.text)),
-              child: const Text('انتقال')),
+            onPressed: () => Navigator.pop(ctx, int.tryParse(ctrl.text)),
+            child: const Text('انتقال'),
+          ),
         ],
       ),
     );
@@ -90,8 +93,10 @@ class _ViewerScreenState extends State<ViewerScreen> {
         child: marks.isEmpty
             ? const Padding(
                 padding: EdgeInsets.all(32),
-                child: Text('لا توجد علامات بعد. اضغط أيقونة العلامة لحفظ الصفحة الحالية.',
-                    textAlign: TextAlign.center),
+                child: Text(
+                  'لا توجد علامات بعد. اضغط أيقونة العلامة لحفظ الصفحة الحالية.',
+                  textAlign: TextAlign.center,
+                ),
               )
             : ListView(
                 shrinkWrap: true,
@@ -112,23 +117,29 @@ class _ViewerScreenState extends State<ViewerScreen> {
   }
 
   Future<void> _share() async {
-    await SharePlus.instance.share(ShareParams(
-      files: [XFile(widget.path, mimeType: 'application/pdf')],
-      fileNameOverrides: [widget.name],
-    ));
+    await SharePlus.instance.share(
+      ShareParams(
+        files: [XFile(widget.path, mimeType: 'application/pdf')],
+        fileNameOverrides: [widget.name],
+      ),
+    );
   }
 
   Future<void> _openPages() async {
     if (!requirePro(context)) return;
     final result = await Navigator.of(context).push<(String, String)>(
-      MaterialPageRoute(builder: (_) => PagesScreen(path: widget.path, name: widget.name)),
+      MaterialPageRoute(
+        builder: (_) => PagesScreen(path: widget.path, name: widget.name),
+      ),
     );
     if (result == null || !mounted) return;
     final (path, name) = result;
     final messenger = ScaffoldMessenger.of(context);
-    Navigator.of(context).pushReplacement(MaterialPageRoute(
-      builder: (_) => ViewerScreen(path: path, name: name),
-    ));
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => ViewerScreen(path: path, name: name),
+      ),
+    );
     messenger.showSnackBar(SnackBar(content: Text('تم حفظ «$name»')));
   }
 
@@ -137,26 +148,35 @@ class _ViewerScreenState extends State<ViewerScreen> {
     final result = await Navigator.of(context).push<(String, String)>(
       MaterialPageRoute(
         builder: (_) => EditorScreen(
-            path: widget.path, name: widget.name, initialPage: _page - 1),
+          path: widget.path,
+          name: widget.name,
+          initialPage: _page - 1,
+        ),
       ),
     );
     if (result == null || !mounted) return;
     final (path, name) = result;
     final messenger = ScaffoldMessenger.of(context);
-    Navigator.of(context).pushReplacement(MaterialPageRoute(
-      builder: (_) => ViewerScreen(path: path, name: name),
-    ));
-    messenger.showSnackBar(SnackBar(
-      content: Text('تم حفظ «$name»'),
-      duration: const Duration(seconds: 6),
-      action: SnackBarAction(
-        label: 'مشاركة',
-        onPressed: () => SharePlus.instance.share(ShareParams(
-          files: [XFile(path, mimeType: 'application/pdf')],
-          fileNameOverrides: [name],
-        )),
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => ViewerScreen(path: path, name: name),
       ),
-    ));
+    );
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text('تم حفظ «$name»'),
+        duration: const Duration(seconds: 6),
+        action: SnackBarAction(
+          label: 'مشاركة',
+          onPressed: () => SharePlus.instance.share(
+            ShareParams(
+              files: [XFile(path, mimeType: 'application/pdf')],
+              fileNameOverrides: [name],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   PreferredSizeWidget _buildAppBar() {
@@ -177,7 +197,9 @@ class _ViewerScreenState extends State<ViewerScreen> {
           autofocus: true,
           textInputAction: TextInputAction.search,
           decoration: const InputDecoration(
-              hintText: 'ابحث في الملف...', border: InputBorder.none),
+            hintText: 'ابحث في الملف...',
+            border: InputBorder.none,
+          ),
           onSubmitted: (v) =>
               _searcher.startTextSearch(v.trim(), caseInsensitive: true),
         ),
@@ -186,12 +208,12 @@ class _ViewerScreenState extends State<ViewerScreen> {
             const Padding(
               padding: EdgeInsets.all(16),
               child: SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2)),
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
             ),
-          if (total > 0)
-            Center(child: Text('${(idx ?? 0) + 1}/$total')),
+          if (total > 0) Center(child: Text('${(idx ?? 0) + 1}/$total')),
           IconButton(
             icon: const Icon(Icons.keyboard_arrow_up),
             onPressed: total > 0 ? () => _searcher.goToPrevMatch() : null,
@@ -243,7 +265,10 @@ class _ViewerScreenState extends State<ViewerScreen> {
           },
           itemBuilder: (_) => const [
             PopupMenuItem(value: 'share', child: Text('مشاركة الملف')),
-            PopupMenuItem(value: 'pages', child: Text('إدارة الصفحات (حذف، تدوير، ترتيب)')),
+            PopupMenuItem(
+              value: 'pages',
+              child: Text('إدارة الصفحات (حذف، تدوير، ترتيب)'),
+            ),
             PopupMenuItem(value: 'goto', child: Text('الانتقال إلى صفحة')),
             PopupMenuItem(value: 'marks', child: Text('العلامات المرجعية')),
           ],
@@ -308,14 +333,18 @@ class _ViewerScreenState extends State<ViewerScreen> {
                       onTap: _goToPageDialog,
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 14, vertical: 6),
+                          horizontal: 14,
+                          vertical: 6,
+                        ),
                         decoration: BoxDecoration(
                           color: Colors.black.withValues(alpha: .65),
                           borderRadius: BorderRadius.circular(20),
                         ),
-                        child: Text('$_page / $_pageCount',
-                            textDirection: TextDirection.ltr,
-                            style: const TextStyle(color: Colors.white)),
+                        child: Text(
+                          '$_page / $_pageCount',
+                          textDirection: TextDirection.ltr,
+                          style: const TextStyle(color: Colors.white),
+                        ),
                       ),
                     ),
                   ),

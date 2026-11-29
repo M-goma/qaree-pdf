@@ -9,7 +9,8 @@ import 'package:pdfrx/pdfrx.dart';
 class TextPick {
   TextPick(this.rect, this.text, this.lines, this.charHeight);
   final Rect rect;
-  final String text; // قد يكون مشوّشًا في ملفات عربية كثيرة، فلا نعتمد عليه إلا للإنجليزية
+  final String
+  text; // قد يكون مشوّشًا في ملفات عربية كثيرة، فلا نعتمد عليه إلا للإنجليزية
   final int lines;
   final double charHeight; // ارتفاع الحرف كنسبة من ارتفاع الصفحة
 }
@@ -28,8 +29,14 @@ class PageTextGeometry {
       final rects = <Rect>[];
       for (final r in t.charRects) {
         final fr = r.toRect(page: page);
-        rects.add(Rect.fromLTRB(fr.left / page.width, fr.top / page.height,
-            fr.right / page.width, fr.bottom / page.height));
+        rects.add(
+          Rect.fromLTRB(
+            fr.left / page.width,
+            fr.top / page.height,
+            fr.right / page.width,
+            fr.bottom / page.height,
+          ),
+        );
       }
       return PageTextGeometry._(rects, t.fullText);
     } catch (_) {
@@ -75,8 +82,8 @@ class PageTextGeometry {
         final gap = r.left > bounds.right
             ? r.left - bounds.right
             : bounds.left > r.right
-                ? bounds.left - r.right
-                : 0.0;
+            ? bounds.left - r.right
+            : 0.0;
         if (gap < base.height * 0.18) {
           members.add(i);
           bounds = bounds.expandToInclude(r);
@@ -94,8 +101,7 @@ class PageTextGeometry {
     final idx = <int>[];
     for (var i = 0; i < _chars.length; i++) {
       if (!_valid(i) || _isSpace(i)) continue;
-      if (drag.overlaps(_chars[i]) &&
-          drag.contains(_chars[i].center)) {
+      if (drag.overlaps(_chars[i]) && drag.contains(_chars[i].center)) {
         idx.add(i);
       }
     }
@@ -134,7 +140,12 @@ class PagePixels {
 
   Color _at(int x, int y) {
     final o = (y.clamp(0, height - 1) * width + x.clamp(0, width - 1)) * 4;
-    return Color.fromARGB(255, _data.getUint8(o), _data.getUint8(o + 1), _data.getUint8(o + 2));
+    return Color.fromARGB(
+      255,
+      _data.getUint8(o),
+      _data.getUint8(o + 1),
+      _data.getUint8(o + 2),
+    );
   }
 
   static double _dist(Color a, Color b) =>
@@ -149,7 +160,10 @@ class PagePixels {
     final sums = <int, List<int>>{};
     void add(int x, int y) {
       final c = _at(x, y);
-      final k = ((c.r * 255).round() >> 4) << 8 | ((c.g * 255).round() >> 4) << 4 | ((c.b * 255).round() >> 4);
+      final k =
+          ((c.r * 255).round() >> 4) << 8 |
+          ((c.g * 255).round() >> 4) << 4 |
+          ((c.b * 255).round() >> 4);
       counts[k] = (counts[k] ?? 0) + 1;
       final s = sums.putIfAbsent(k, () => [0, 0, 0]);
       s[0] += (c.r * 255).round();

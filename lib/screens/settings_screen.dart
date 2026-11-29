@@ -6,6 +6,7 @@ import '../editor/signature_store.dart';
 import '../main.dart';
 import '../services/prefs.dart' show daysAr;
 import '../services/update_service.dart';
+import '../ui/app_theme.dart';
 import 'pro_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -22,20 +23,25 @@ class SettingsScreen extends StatelessWidget {
             const _Header('النسخة الكاملة'),
             ListTile(
               leading: Icon(
-                  prefs.isPurchased
-                      ? Icons.workspace_premium
-                      : prefs.inTrial
-                          ? Icons.card_giftcard
-                          : Icons.star_outline,
-                  color: prefs.isPurchased || prefs.inTrial ? Colors.amber : null),
-              title: Text(prefs.isPurchased
-                  ? 'مفعّلة مدى الحياة ✅'
-                  : prefs.inTrial
-                      ? 'تجربة مجانية — متبقٍّ ${daysAr(prefs.trialDaysLeft)}'
-                      : 'انتهت التجربة المجانية'),
+                prefs.isPurchased
+                    ? Icons.workspace_premium
+                    : prefs.inTrial
+                    ? Icons.card_giftcard
+                    : Icons.star_outline,
+                color: prefs.isPurchased || prefs.inTrial ? Colors.amber : null,
+              ),
+              title: Text(
+                prefs.isPurchased
+                    ? 'مفعّلة مدى الحياة ✅'
+                    : prefs.inTrial
+                    ? 'تجربة مجانية — متبقٍّ ${daysAr(prefs.trialDaysLeft)}'
+                    : 'انتهت التجربة المجانية',
+              ),
               subtitle: prefs.isPurchased
                   ? null
-                  : Text('احصل عليها مدى الحياة بـ ${purchases.priceLabel} مرة واحدة'),
+                  : Text(
+                      'احصل عليها مدى الحياة بـ ${purchases.priceLabel} مرة واحدة',
+                    ),
               onTap: () => openProScreen(context),
             ),
             if (!prefs.isPurchased)
@@ -46,11 +52,87 @@ class SettingsScreen extends StatelessWidget {
                 onTap: () async {
                   await purchases.restore();
                   if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                        content: Text('جارٍ التحقق من مشترياتك على Google Play...')));
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'جارٍ التحقق من مشترياتك على Google Play...',
+                        ),
+                      ),
+                    );
                   }
                 },
               ),
+            const _Header('المظهر'),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Wrap(
+                spacing: 14,
+                runSpacing: 14,
+                children: [
+                  for (final (i, t) in appThemes.indexed)
+                    Tooltip(
+                      message: t.name,
+                      child: GestureDetector(
+                        onTap: () => prefs.setThemeIndex(i),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 300),
+                          width: 48,
+                          height: 48,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [t.seed, t.accent],
+                            ),
+                            border: Border.all(
+                              color: prefs.themeIndex == i
+                                  ? Theme.of(context).colorScheme.onSurface
+                                  : Colors.transparent,
+                              width: 3,
+                            ),
+                            boxShadow: [
+                              if (prefs.themeIndex == i)
+                                BoxShadow(
+                                  color: t.seed.withValues(alpha: .5),
+                                  blurRadius: 12,
+                                  offset: const Offset(0, 4),
+                                ),
+                            ],
+                          ),
+                          child: prefs.themeIndex == i
+                              ? const Icon(Icons.check, color: Colors.white)
+                              : null,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+              child: Text(
+                appThemes[prefs.themeIndex.clamp(0, appThemes.length - 1)].name,
+                style: TextStyle(color: Theme.of(context).colorScheme.outline),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: SegmentedButton<int>(
+                segments: const [
+                  ButtonSegment(
+                      value: 0,
+                      icon: Icon(Icons.brightness_auto),
+                      label: Text('تلقائي')),
+                  ButtonSegment(
+                      value: 1, icon: Icon(Icons.light_mode), label: Text('فاتح')),
+                  ButtonSegment(
+                      value: 2, icon: Icon(Icons.dark_mode), label: Text('داكن')),
+                ],
+                selected: {prefs.themeModeIndex},
+                onSelectionChanged: (v) => prefs.setThemeMode(v.first),
+              ),
+            ),
             const _Header('القراءة'),
             SwitchListTile(
               secondary: const Icon(Icons.dark_mode),
@@ -66,8 +148,10 @@ class SettingsScreen extends StatelessWidget {
               leading: const Icon(Icons.draw),
               title: const Text('التوقيعات المحفوظة'),
               subtitle: const Text('عرض أو حذف توقيعاتك'),
-              onTap: () => Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const _SignaturesScreen())),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const _SignaturesScreen()),
+              ),
             ),
             ListTile(
               leading: const Icon(Icons.history),
@@ -77,14 +161,18 @@ class SettingsScreen extends StatelessWidget {
                   context: context,
                   builder: (ctx) => AlertDialog(
                     title: const Text('مسح القائمة؟'),
-                    content: const Text('ستُمسح القائمة فقط، ولن تُحذف ملفاتك الأصلية.'),
+                    content: const Text(
+                      'ستُمسح القائمة فقط، ولن تُحذف ملفاتك الأصلية.',
+                    ),
                     actions: [
                       TextButton(
-                          onPressed: () => Navigator.pop(ctx, false),
-                          child: const Text('إلغاء')),
+                        onPressed: () => Navigator.pop(ctx, false),
+                        child: const Text('إلغاء'),
+                      ),
                       FilledButton(
-                          onPressed: () => Navigator.pop(ctx, true),
-                          child: const Text('مسح')),
+                        onPressed: () => Navigator.pop(ctx, true),
+                        child: const Text('مسح'),
+                      ),
                     ],
                   ),
                 );
@@ -101,7 +189,9 @@ class SettingsScreen extends StatelessWidget {
               leading: const Icon(Icons.info_outline),
               title: const Text('حول التطبيق'),
               onTap: () => Navigator.push(
-                  context, MaterialPageRoute(builder: (_) => const AboutScreen())),
+                context,
+                MaterialPageRoute(builder: (_) => const AboutScreen()),
+              ),
             ),
           ],
         ),
@@ -116,12 +206,15 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
-        child: Text(text,
-            style: TextStyle(
-                color: Theme.of(context).colorScheme.primary,
-                fontWeight: FontWeight.bold)),
-      );
+    padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
+    child: Text(
+      text,
+      style: TextStyle(
+        color: Theme.of(context).colorScheme.primary,
+        fontWeight: FontWeight.bold,
+      ),
+    ),
+  );
 }
 
 class AboutScreen extends StatelessWidget {
@@ -139,13 +232,17 @@ class AboutScreen extends StatelessWidget {
             child: Image.asset('assets/icon.png', width: 96, height: 96),
           ),
           const SizedBox(height: 12),
-          Text('قارئ PDF',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.headlineSmall),
+          Text(
+            'قارئ PDF',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.headlineSmall,
+          ),
           FutureBuilder<PackageInfo>(
             future: PackageInfo.fromPlatform(),
             builder: (context, s) => Text(
-              s.hasData ? 'الإصدار ${s.data!.version} (${s.data!.buildNumber})' : '',
+              s.hasData
+                  ? 'الإصدار ${s.data!.version} (${s.data!.buildNumber})'
+                  : '',
               textAlign: TextAlign.center,
               textDirection: TextDirection.rtl,
               style: TextStyle(color: Theme.of(context).colorScheme.outline),
@@ -158,7 +255,9 @@ class AboutScreen extends StatelessWidget {
           ),
           const SizedBox(height: 24),
           FilledButton.icon(
-            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(50),
+            ),
             onPressed: () => UpdateService.manualCheck(context),
             icon: const Icon(Icons.system_update),
             label: const Text('البحث عن تحديث'),
@@ -176,8 +275,12 @@ class AboutScreen extends StatelessWidget {
                 ListTile(
                   leading: const Icon(Icons.share),
                   title: const Text('شارك التطبيق مع أصدقائك'),
-                  onTap: () => SharePlus.instance.share(ShareParams(
-                      text: 'جرّب «قارئ PDF» لقراءة الملفات وتوقيعها بسهولة:\n$kStoreUrl')),
+                  onTap: () => SharePlus.instance.share(
+                    ShareParams(
+                      text:
+                          'جرّب «قارئ PDF» لقراءة الملفات وتوقيعها بسهولة:\n$kStoreUrl',
+                    ),
+                  ),
                 ),
                 ListTile(
                   leading: const Icon(Icons.privacy_tip_outlined),
@@ -188,7 +291,9 @@ class AboutScreen extends StatelessWidget {
                   leading: const Icon(Icons.gavel_outlined),
                   title: const Text('تراخيص المكتبات المستخدمة'),
                   onTap: () => showLicensePage(
-                      context: context, applicationName: 'قارئ PDF'),
+                    context: context,
+                    applicationName: 'قارئ PDF',
+                  ),
                 ),
               ],
             ),
@@ -217,13 +322,17 @@ class _SignaturesScreenState extends State<_SignaturesScreen> {
         future: _files,
         builder: (context, s) {
           final files = s.data;
-          if (files == null) return const Center(child: CircularProgressIndicator());
+          if (files == null) {
+            return const Center(child: CircularProgressIndicator());
+          }
           if (files.isEmpty) {
             return const Center(
               child: Padding(
                 padding: EdgeInsets.all(32),
-                child: Text('لا توجد توقيعات بعد.\nأضف توقيعك من شاشة «تعديل وتوقيع».',
-                    textAlign: TextAlign.center),
+                child: Text(
+                  'لا توجد توقيعات بعد.\nأضف توقيعك من شاشة «تعديل وتوقيع».',
+                  textAlign: TextAlign.center,
+                ),
               ),
             );
           }
@@ -233,7 +342,10 @@ class _SignaturesScreenState extends State<_SignaturesScreen> {
               for (final f in files)
                 Card(
                   child: ListTile(
-                    title: SizedBox(height: 64, child: Image.file(f, fit: BoxFit.contain)),
+                    title: SizedBox(
+                      height: 64,
+                      child: Image.file(f, fit: BoxFit.contain),
+                    ),
                     trailing: IconButton(
                       tooltip: 'حذف',
                       icon: const Icon(Icons.delete_outline),

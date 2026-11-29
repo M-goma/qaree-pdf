@@ -36,16 +36,21 @@ class _MergeScreenState extends State<MergeScreen> {
   Future<void> _merge() async {
     setState(() => _busy = true);
     try {
-      final (path, name) = await PdfTools.merge(_files.map((f) => f.$1).toList());
+      final (path, name) = await PdfTools.merge(
+        _files.map((f) => f.$1).toList(),
+      );
       await prefs.touchRecent(path, name, 1);
       if (!mounted) return;
-      Navigator.of(context).pushReplacement(MaterialPageRoute(
-        builder: (_) => ViewerScreen(path: path, name: name),
-      ));
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: (_) => ViewerScreen(path: path, name: name),
+        ),
+      );
     } on PdfToolException catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
     }
   }
 
@@ -56,11 +61,14 @@ class _MergeScreenState extends State<MergeScreen> {
       appBar: AppBar(title: const Text('دمج ملفات PDF')),
       body: _busy
           ? const Center(
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                CircularProgressIndicator(),
-                SizedBox(height: 16),
-                Text('جارٍ دمج الملفات...'),
-              ]),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CircularProgressIndicator(),
+                  SizedBox(height: 16),
+                  Text('جارٍ دمج الملفات...'),
+                ],
+              ),
             )
           : Column(
               children: [
@@ -86,14 +94,19 @@ class _MergeScreenState extends State<MergeScreen> {
                         key: ValueKey('${f.$1}#$i'),
                         child: ListTile(
                           leading: CircleAvatar(child: Text('${i + 1}')),
-                          title: Text(f.$2, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          title: Text(
+                            f.$2,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                           trailing: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               IconButton(
                                 tooltip: 'إزالة',
                                 icon: const Icon(Icons.close),
-                                onPressed: () => setState(() => _files.removeAt(i)),
+                                onPressed: () =>
+                                    setState(() => _files.removeAt(i)),
                               ),
                               ReorderableDragStartListener(
                                 index: i,
@@ -115,7 +128,8 @@ class _MergeScreenState extends State<MergeScreen> {
                         Expanded(
                           child: OutlinedButton.icon(
                             style: OutlinedButton.styleFrom(
-                                minimumSize: const Size.fromHeight(52)),
+                              minimumSize: const Size.fromHeight(52),
+                            ),
                             onPressed: _add,
                             icon: const Icon(Icons.add),
                             label: const Text('إضافة ملفات'),
@@ -125,7 +139,8 @@ class _MergeScreenState extends State<MergeScreen> {
                         Expanded(
                           child: FilledButton.icon(
                             style: FilledButton.styleFrom(
-                                minimumSize: const Size.fromHeight(52)),
+                              minimumSize: const Size.fromHeight(52),
+                            ),
                             onPressed: _files.length < 2 ? null : _merge,
                             icon: const Icon(Icons.merge_type),
                             label: Text('دمج (${_files.length})'),

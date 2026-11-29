@@ -73,8 +73,10 @@ class PdfExporter {
 
     final rec = ui.PictureRecorder();
     final canvas = Canvas(rec);
-    canvas.drawRect(Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()),
-        Paint()..color = Colors.white);
+    canvas.drawRect(
+      Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()),
+      Paint()..color = Colors.white,
+    );
     canvas.drawImage(base, Offset.zero, Paint());
     paintAnnots(canvas, Size(w.toDouble(), h.toDouble()), list);
     final composed = await rec.endRecording().toImage(w, h);

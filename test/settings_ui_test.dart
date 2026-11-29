@@ -61,7 +61,7 @@ void main() {
     await _shot(tester, const HomeScreen(), '/tmp/home_trial.png');
     expect(find.text('هدية ترحيب 🎁'), findsOneWidget);
     await tester.tap(find.text('ابدأ الآن'));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
     await _shot(tester, const SettingsScreen(), '/tmp/settings_trial.png');
   });
 }

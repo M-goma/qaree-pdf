@@ -34,7 +34,10 @@ class UpdateService {
   static Future<void> openStore() async {
     final market = Uri.parse('market://details?id=$kPackageId');
     if (!await launchUrl(market, mode: LaunchMode.externalApplication)) {
-      await launchUrl(Uri.parse(kStoreUrl), mode: LaunchMode.externalApplication);
+      await launchUrl(
+        Uri.parse(kStoreUrl),
+        mode: LaunchMode.externalApplication,
+      );
     }
   }
 
@@ -44,31 +47,42 @@ class UpdateService {
   /// بحث صامت عند فتح التطبيق: يظهر شريط صغير فقط لو يوجد تحديث
   static Future<void> silentCheck(ScaffoldMessengerState messenger) async {
     if (await check() != UpdateCheck.available) return;
-    messenger.showSnackBar(SnackBar(
-      content: const Text('يتوفر إصدار جديد من التطبيق'),
-      duration: const Duration(seconds: 10),
-      action: SnackBarAction(label: 'تحديث', onPressed: install),
-    ));
+    messenger.showSnackBar(
+      SnackBar(
+        content: const Text('يتوفر إصدار جديد من التطبيق'),
+        duration: const Duration(seconds: 10),
+        action: SnackBarAction(label: 'تحديث', onPressed: install),
+      ),
+    );
   }
 
   /// بحث يدوي من الإعدادات أو شاشة «حول» مع رسالة بالنتيجة
   static Future<void> manualCheck(BuildContext context) async {
     final messenger = ScaffoldMessenger.of(context);
-    messenger.showSnackBar(const SnackBar(
-        content: Text('جارٍ البحث عن تحديث...'), duration: Duration(seconds: 2)));
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text('جارٍ البحث عن تحديث...'),
+        duration: Duration(seconds: 2),
+      ),
+    );
     final r = await check();
     messenger.hideCurrentSnackBar();
     switch (r) {
       case UpdateCheck.available:
         await install();
       case UpdateCheck.upToDate:
-        messenger.showSnackBar(const SnackBar(
-            content: Text('أنت تستخدم أحدث إصدار ✅')));
+        messenger.showSnackBar(
+          const SnackBar(content: Text('أنت تستخدم أحدث إصدار ✅')),
+        );
       case UpdateCheck.unavailable:
-        messenger.showSnackBar(SnackBar(
-          content: const Text('تعذّر البحث من داخل التطبيق. افتح صفحة التطبيق على Google Play.'),
-          action: SnackBarAction(label: 'فتح المتجر', onPressed: openStore),
-        ));
+        messenger.showSnackBar(
+          SnackBar(
+            content: const Text(
+              'تعذّر البحث من داخل التطبيق. افتح صفحة التطبيق على Google Play.',
+            ),
+            action: SnackBarAction(label: 'فتح المتجر', onPressed: openStore),
+          ),
+        );
     }
   }
 }

@@ -28,7 +28,8 @@ class _SignaturePadScreenState extends State<SignaturePadScreen> {
       minY = math.min(minY, p.dy);
       maxY = math.max(maxY, p.dy);
     }
-    const pad = 8.0, scale = 3.0; // دقة عالية حتى يبقى التوقيع واضحًا عند الطباعة
+    const pad = 8.0,
+        scale = 3.0; // دقة عالية حتى يبقى التوقيع واضحًا عند الطباعة
     final w = (maxX - minX + pad * 2), h = (maxY - minY + pad * 2);
     final rec = ui.PictureRecorder();
     final c = Canvas(rec)..scale(scale);
@@ -40,20 +41,25 @@ class _SignaturePadScreenState extends State<SignaturePadScreen> {
       ..style = PaintingStyle.stroke;
     for (final s in _strokes) {
       if (s.isEmpty) continue;
-      final path = Path()..moveTo(s.first.dx - minX + pad, s.first.dy - minY + pad);
+      final path = Path()
+        ..moveTo(s.first.dx - minX + pad, s.first.dy - minY + pad);
       for (final p in s.skip(1)) {
         path.lineTo(p.dx - minX + pad, p.dy - minY + pad);
       }
       if (s.length == 1) {
-        c.drawCircle(Offset(s.first.dx - minX + pad, s.first.dy - minY + pad),
-            _stroke / 2, Paint()..color = _color);
+        c.drawCircle(
+          Offset(s.first.dx - minX + pad, s.first.dy - minY + pad),
+          _stroke / 2,
+          Paint()..color = _color,
+        );
       } else {
         c.drawPath(path, paint);
       }
     }
-    final img = await rec
-        .endRecording()
-        .toImage((w * scale).ceil(), (h * scale).ceil());
+    final img = await rec.endRecording().toImage(
+      (w * scale).ceil(),
+      (h * scale).ceil(),
+    );
     final data = await img.toByteData(format: ui.ImageByteFormat.png);
     return data?.buffer.asUint8List();
   }
@@ -97,8 +103,11 @@ class _SignaturePadScreenState extends State<SignaturePadScreen> {
                         color: c,
                         shape: BoxShape.circle,
                         border: Border.all(
-                            color: _color == c ? Colors.amber : Colors.transparent,
-                            width: 3),
+                          color: _color == c
+                              ? Colors.amber
+                              : Colors.transparent,
+                          width: 3,
+                        ),
                       ),
                     ),
                   ),
@@ -115,31 +124,41 @@ class _SignaturePadScreenState extends State<SignaturePadScreen> {
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(12),
-                child: LayoutBuilder(builder: (context, cons) {
-                  _size = cons.biggest;
-                  return GestureDetector(
-                    onPanStart: (d) =>
-                        setState(() => _strokes.add([d.localPosition])),
-                    onPanUpdate: (d) =>
-                        setState(() => _strokes.last.add(d.localPosition)),
-                    child: CustomPaint(
-                      size: _size,
-                      painter: _PadPainter(_strokes, _color, _stroke),
-                      child: _strokes.isEmpty
-                          ? const Center(
-                              child: Text('وقّع هنا بإصبعك',
-                                  style: TextStyle(color: Colors.grey, fontSize: 18)))
-                          : null,
-                    ),
-                  );
-                }),
+                child: LayoutBuilder(
+                  builder: (context, cons) {
+                    _size = cons.biggest;
+                    return GestureDetector(
+                      onPanStart: (d) =>
+                          setState(() => _strokes.add([d.localPosition])),
+                      onPanUpdate: (d) =>
+                          setState(() => _strokes.last.add(d.localPosition)),
+                      child: CustomPaint(
+                        size: _size,
+                        painter: _PadPainter(_strokes, _color, _stroke),
+                        child: _strokes.isEmpty
+                            ? const Center(
+                                child: Text(
+                                  'وقّع هنا بإصبعك',
+                                  style: TextStyle(
+                                    color: Colors.grey,
+                                    fontSize: 18,
+                                  ),
+                                ),
+                              )
+                            : null,
+                      ),
+                    );
+                  },
+                ),
               ),
             ),
           ),
           Padding(
             padding: const EdgeInsets.all(16),
             child: FilledButton.icon(
-              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(52),
+              ),
               onPressed: _strokes.isEmpty
                   ? null
                   : () async {
@@ -167,8 +186,11 @@ class _PadPainter extends CustomPainter {
     final guide = Paint()
       ..color = Colors.grey.shade300
       ..strokeWidth = 1;
-    canvas.drawLine(Offset(24, size.height * .7),
-        Offset(size.width - 24, size.height * .7), guide);
+    canvas.drawLine(
+      Offset(24, size.height * .7),
+      Offset(size.width - 24, size.height * .7),
+      guide,
+    );
     final paint = Paint()
       ..color = color
       ..strokeWidth = width
@@ -177,7 +199,9 @@ class _PadPainter extends CustomPainter {
       ..style = PaintingStyle.stroke;
     for (final s in strokes) {
       if (s.length < 2) {
-        if (s.isNotEmpty) canvas.drawCircle(s.first, width / 2, Paint()..color = color);
+        if (s.isNotEmpty) {
+          canvas.drawCircle(s.first, width / 2, Paint()..color = color);
+        }
         continue;
       }
       final p = Path()..moveTo(s.first.dx, s.first.dy);

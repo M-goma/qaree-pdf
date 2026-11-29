@@ -20,8 +20,12 @@ typedef _Step = ({int page, List<Annot> annots});
 
 /// شاشة التعديل والتوقيع
 class EditorScreen extends StatefulWidget {
-  const EditorScreen(
-      {super.key, required this.path, required this.name, this.initialPage = 0});
+  const EditorScreen({
+    super.key,
+    required this.path,
+    required this.name,
+    this.initialPage = 0,
+  });
   final String path;
   final String name;
   final int initialPage; // يبدأ من 0
@@ -100,9 +104,10 @@ class _EditorScreenState extends State<EditorScreen> {
     final p = _doc!.pages[index];
     final w = width * MediaQuery.of(context).devicePixelRatio;
     final r = await p.render(
-        fullWidth: w,
-        fullHeight: w * p.height / p.width,
-        backgroundColor: 0xFFFFFFFF);
+      fullWidth: w,
+      fullHeight: w * p.height / p.width,
+      backgroundColor: 0xFFFFFFFF,
+    );
     if (r == null) return;
     final im = await r.createImage();
     r.dispose();
@@ -139,7 +144,9 @@ class _EditorScreenState extends State<EditorScreen> {
 
   BoxAnnot? _hit(Offset local) {
     for (final a in _list.reversed) {
-      if (a is BoxAnnot && a.rect(_canvas).inflate(12).contains(local)) return a;
+      if (a is BoxAnnot && a.rect(_canvas).inflate(12).contains(local)) {
+        return a;
+      }
     }
     return null;
   }
@@ -194,15 +201,18 @@ class _EditorScreenState extends State<EditorScreen> {
       pick = g.wordAt(_norm(tap));
     } else if (drag != null) {
       final nr = Rect.fromPoints(_norm(drag.topLeft), _norm(drag.bottomRight));
-      pick = g.region(nr) ??
+      pick =
+          g.region(nr) ??
           // ملف ممسوح ضوئيًا (صورة): نستخدم المستطيل الذي رسمته كما هو
           TextPick(nr, '', 1, nr.height * 0.8);
     }
     if (!mounted) return;
     if (pick == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('لم أجد كلامًا هنا. اسحب بإصبعك حول الكلام لتحديده.'),
-      ));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('لم أجد كلامًا هنا. اسحب بإصبعك حول الكلام لتحديده.'),
+        ),
+      );
       return;
     }
     final px = await _pagePixels();
@@ -210,7 +220,8 @@ class _EditorScreenState extends State<EditorScreen> {
     final p = _doc!.pages[_page];
     final lineH = pick.rect.height / pick.lines; // نسبة من ارتفاع الصفحة
     final fontPx = lineH * p.height * 0.86;
-    final hasArabic = RegExp(r'[\u0600-\u06FF\uFB50-\uFEFF]').hasMatch(pick.text);
+    final hasArabic = RegExp(r'[\u0600-\u06FF\uFB50-\uFEFF]')
+        .hasMatch(pick.text);
     final a = ReplaceAnnot(
       pick.rect.topLeft,
       size: pick.rect.size,
@@ -256,7 +267,9 @@ class _EditorScreenState extends State<EditorScreen> {
                 minLines: 1,
                 maxLines: math.max(1, a.lines),
                 decoration: const InputDecoration(
-                    hintText: 'اكتب النص الجديد', border: OutlineInputBorder()),
+                  hintText: 'اكتب النص الجديد',
+                  border: OutlineInputBorder(),
+                ),
               ),
               const SizedBox(height: 12),
               SegmentedButton<bool>(
@@ -277,11 +290,18 @@ class _EditorScreenState extends State<EditorScreen> {
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
             TextButton(
-                onPressed: () => Navigator.pop(ctx, ''), child: const Text('مسح فقط')),
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('إلغاء'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, ''),
+              child: const Text('مسح فقط'),
+            ),
             FilledButton(
-                onPressed: () => Navigator.pop(ctx, c.text), child: const Text('تم')),
+              onPressed: () => Navigator.pop(ctx, c.text),
+              child: const Text('تم'),
+            ),
           ],
         ),
       ),
@@ -331,7 +351,9 @@ class _EditorScreenState extends State<EditorScreen> {
     if (_tool == _Tool.text) return;
     if (_tool == _Tool.replace) {
       final st = _dragStart;
-      if (st != null) setState(() => _dragRect = Rect.fromPoints(st, d.localFocalPoint));
+      if (st != null) {
+        setState(() => _dragRect = Rect.fromPoints(st, d.localFocalPoint));
+      }
       return;
     }
     if (_tool == _Tool.eraser) {
@@ -411,20 +433,31 @@ class _EditorScreenState extends State<EditorScreen> {
               runSpacing: 4,
               children: [
                 ActionChip(
-                    avatar: const Icon(Icons.today, size: 18),
-                    label: Text(date, textDirection: TextDirection.ltr),
-                    onPressed: () => insert(date)),
-                ActionChip(label: const Text('✓'), onPressed: () => insert('✓')),
-                ActionChip(label: const Text('✗'), onPressed: () => insert('✗')),
+                  avatar: const Icon(Icons.today, size: 18),
+                  label: Text(date, textDirection: TextDirection.ltr),
+                  onPressed: () => insert(date),
+                ),
+                ActionChip(
+                  label: const Text('✓'),
+                  onPressed: () => insert('✓'),
+                ),
+                ActionChip(
+                  label: const Text('✗'),
+                  onPressed: () => insert('✗'),
+                ),
               ],
             ),
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('إلغاء'),
+          ),
           FilledButton(
-              onPressed: () => Navigator.pop(ctx, c.text.trim()),
-              child: const Text('تم')),
+            onPressed: () => Navigator.pop(ctx, c.text.trim()),
+            child: const Text('تم'),
+          ),
         ],
       ),
     );
@@ -436,8 +469,10 @@ class _EditorScreenState extends State<EditorScreen> {
     if (t == null || t.isEmpty) return;
     final pos = at == null
         ? const Offset(.3, .45)
-        : Offset((at.dx / _canvas.width).clamp(0.0, 0.95),
-            ((at.dy / _canvas.height) - 0.018).clamp(0.0, 0.97));
+        : Offset(
+            (at.dx / _canvas.width).clamp(0.0, 0.95),
+            ((at.dy / _canvas.height) - 0.018).clamp(0.0, 0.97),
+          );
     final a = TextAnnot(pos, text: t, color: _color, size: 0.028);
     _remember();
     setState(() {
@@ -480,8 +515,14 @@ class _EditorScreenState extends State<EditorScreen> {
         title: const Text('مسح كل التعديلات في هذه الصفحة؟'),
         content: const Text('يمكنك التراجع عن المسح بزر «تراجع».'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('مسح')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('مسح'),
+          ),
         ],
       ),
     );
@@ -503,11 +544,20 @@ class _EditorScreenState extends State<EditorScreen> {
       _selected = null;
     });
     try {
-      final signed = _annots.values.expand((l) => l).any((a) => a is ImageAnnot);
-      final base = widget.name.replaceAll(RegExp(r'\.pdf$', caseSensitive: false), '');
+      final signed = _annots.values
+          .expand((l) => l)
+          .any((a) => a is ImageAnnot);
+      final base = widget.name.replaceAll(
+        RegExp(r'\.pdf$', caseSensitive: false),
+        '',
+      );
       final name = '$base (${signed ? 'موقّع' : 'معدّل'}).pdf';
       final out = await LocalLibrary.newPath(name);
-      await PdfExporter.export(sourcePath: widget.path, annots: _annots, outPath: out);
+      await PdfExporter.export(
+        sourcePath: widget.path,
+        annots: _annots,
+        outPath: out,
+      );
       await prefs.touchRecent(out, name, _page + 1);
       if (mounted) Navigator.pop(context, (out, name));
     } catch (e) {
@@ -528,10 +578,13 @@ class _EditorScreenState extends State<EditorScreen> {
         content: const Text('ستضيع التعديلات التي لم تحفظها.'),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx, false), child: const Text('رجوع')),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('رجوع'),
+          ),
           TextButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('خروج بدون حفظ')),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('خروج بدون حفظ'),
+          ),
         ],
       ),
     );
@@ -557,13 +610,15 @@ class _EditorScreenState extends State<EditorScreen> {
           title: const Text('تعديل'),
           actions: [
             IconButton(
-                tooltip: 'تراجع خطوة',
-                icon: const Icon(Icons.undo),
-                onPressed: _undoStack.isEmpty ? null : _undo),
+              tooltip: 'تراجع خطوة',
+              icon: const Icon(Icons.undo),
+              onPressed: _undoStack.isEmpty ? null : _undo,
+            ),
             IconButton(
-                tooltip: 'إعادة',
-                icon: const Icon(Icons.redo),
-                onPressed: _redoStack.isEmpty ? null : _redo),
+              tooltip: 'إعادة',
+              icon: const Icon(Icons.redo),
+              onPressed: _redoStack.isEmpty ? null : _redo,
+            ),
             Padding(
               padding: const EdgeInsetsDirectional.only(end: 8),
               child: FilledButton(
@@ -577,8 +632,13 @@ class _EditorScreenState extends State<EditorScreen> {
                   children: [
                     Icon(Icons.save, color: Colors.white, size: 20),
                     SizedBox(width: 6),
-                    Text('حفظ',
-                        style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                    Text(
+                      'حفظ',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -588,113 +648,119 @@ class _EditorScreenState extends State<EditorScreen> {
         body: _error != null
             ? Center(child: Text(_error!))
             : doc == null || _saving
-                ? Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
+            ? Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const CircularProgressIndicator(),
+                    if (_saving) ...[
+                      const SizedBox(height: 16),
+                      const Text('جارٍ حفظ الملف...'),
+                    ],
+                  ],
+                ),
+              )
+            : Column(
+                children: [
+                  Expanded(
+                    child: Stack(
                       children: [
-                        const CircularProgressIndicator(),
-                        if (_saving) ...[
-                          const SizedBox(height: 16),
-                          const Text('جارٍ حفظ الملف...'),
-                        ],
+                        Positioned.fill(child: _buildPage(doc)),
+                        if (_selected != null ||
+                            _tool == _Tool.eraser ||
+                            _tool == _Tool.replace ||
+                            _tool == _Tool.text)
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            bottom: 0,
+                            child: _selected != null
+                                ? _selectionBar()
+                                : _tool == _Tool.eraser
+                                ? _eraserBar()
+                                : _tool == _Tool.text
+                                ? _hintBar(
+                                    Icons.text_fields,
+                                    'المس المكان الذي تريد الكتابة فيه (مثل خانات النماذج)',
+                                  )
+                                : _replaceBar(),
+                          ),
                       ],
                     ),
-                  )
-                : Column(
-                    children: [
-                      Expanded(
-                        child: Stack(
-                          children: [
-                            Positioned.fill(child: _buildPage(doc)),
-                            if (_selected != null ||
-                                _tool == _Tool.eraser ||
-                                _tool == _Tool.replace ||
-                                _tool == _Tool.text)
-                              Positioned(
-                                left: 0,
-                                right: 0,
-                                bottom: 0,
-                                child: _selected != null
-                                    ? _selectionBar()
-                                    : _tool == _Tool.eraser
-                                        ? _eraserBar()
-                                        : _tool == _Tool.text
-                                            ? _hintBar(Icons.text_fields,
-                                                'المس المكان الذي تريد الكتابة فيه (مثل خانات النماذج)')
-                                            : _replaceBar(),
-                              ),
-                          ],
-                        ),
-                      ),
-                      _toolbar(doc),
-                    ],
                   ),
+                  _toolbar(doc),
+                ],
+              ),
       ),
     );
   }
 
   Widget _buildPage(PdfDocument doc) {
     final p = doc.pages[_page];
-    return LayoutBuilder(builder: (context, cons) {
-      final avail = Size(cons.maxWidth - 24, cons.maxHeight - 24);
-      final ratio = p.width / p.height;
-      var w = avail.width, h = w / ratio;
-      if (h > avail.height) {
-        h = avail.height;
-        w = h * ratio;
-      }
-      _canvas = Size(w, h);
-      _ensurePageImage(_page, w);
-      final image = _pageImages[_page];
-      return Center(
-        child: Directionality(
-          textDirection: TextDirection.ltr,
-          child: Container(
-            width: w,
-            height: h,
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              boxShadow: [BoxShadow(blurRadius: 6, color: Colors.black26)],
-            ),
-            child: GestureDetector(
-              onScaleStart: _onScaleStart,
-              onScaleUpdate: _onScaleUpdate,
-              onScaleEnd: (_) {
-                _drawing = null;
-                final r = _dragRect;
-                _dragStart = null;
-                if (_tool == _Tool.replace && r != null) {
-                  if (r.width < 12 && r.height < 12) {
-                    setState(() => _dragRect = null);
-                    _replaceAt(tap: r.center);
-                  } else {
-                    _replaceAt(drag: r);
+    return LayoutBuilder(
+      builder: (context, cons) {
+        final avail = Size(cons.maxWidth - 24, cons.maxHeight - 24);
+        final ratio = p.width / p.height;
+        var w = avail.width, h = w / ratio;
+        if (h > avail.height) {
+          h = avail.height;
+          w = h * ratio;
+        }
+        _canvas = Size(w, h);
+        _ensurePageImage(_page, w);
+        final image = _pageImages[_page];
+        return Center(
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: Container(
+              width: w,
+              height: h,
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                boxShadow: [BoxShadow(blurRadius: 6, color: Colors.black26)],
+              ),
+              child: GestureDetector(
+                onScaleStart: _onScaleStart,
+                onScaleUpdate: _onScaleUpdate,
+                onScaleEnd: (_) {
+                  _drawing = null;
+                  final r = _dragRect;
+                  _dragStart = null;
+                  if (_tool == _Tool.replace && r != null) {
+                    if (r.width < 12 && r.height < 12) {
+                      setState(() => _dragRect = null);
+                      _replaceAt(tap: r.center);
+                    } else {
+                      _replaceAt(drag: r);
+                    }
                   }
-                }
-              },
-              onTapUp: _onTapUp,
-              child: CustomPaint(
-                size: Size(w, h),
-                painter: _PagePainter(image, _list, _selected, _dragRect),
+                },
+                onTapUp: _onTapUp,
+                child: CustomPaint(
+                  size: Size(w, h),
+                  painter: _PagePainter(image, _list, _selected, _dragRect),
+                ),
               ),
             ),
           ),
-        ),
-      );
-    });
+        );
+      },
+    );
   }
 
   Widget _hintBar(IconData icon, String text) => Material(
-        color: Theme.of(context).colorScheme.secondaryContainer,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          child: Row(children: [
-            Icon(icon, size: 20),
-            const SizedBox(width: 8),
-            Expanded(child: Text(text)),
-          ]),
-        ),
-      );
+    color: Theme.of(context).colorScheme.secondaryContainer,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      child: Row(
+        children: [
+          Icon(icon, size: 20),
+          const SizedBox(width: 8),
+          Expanded(child: Text(text)),
+        ],
+      ),
+    ),
+  );
 
   Widget _replaceBar() {
     return Material(
@@ -705,8 +771,7 @@ class _EditorScreenState extends State<EditorScreen> {
           children: [
             Icon(Icons.find_replace, size: 20),
             SizedBox(width: 8),
-            Expanded(
-                child: Text('المس كلمة لتغييرها، أو اسحب حول سطر كامل')),
+            Expanded(child: Text('المس كلمة لتغييرها، أو اسحب حول سطر كامل')),
           ],
         ),
       ),
@@ -742,19 +807,21 @@ class _EditorScreenState extends State<EditorScreen> {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           IconButton(
-              tooltip: 'تصغير',
-              icon: const Icon(Icons.remove_circle_outline),
-              onPressed: () {
-                _remember();
-                setState(() => s.scaleBy(0.85));
-              }),
+            tooltip: 'تصغير',
+            icon: const Icon(Icons.remove_circle_outline),
+            onPressed: () {
+              _remember();
+              setState(() => s.scaleBy(0.85));
+            },
+          ),
           IconButton(
-              tooltip: 'تكبير',
-              icon: const Icon(Icons.add_circle_outline),
-              onPressed: () {
-                _remember();
-                setState(() => s.scaleBy(1.18));
-              }),
+            tooltip: 'تكبير',
+            icon: const Icon(Icons.add_circle_outline),
+            onPressed: () {
+              _remember();
+              setState(() => s.scaleBy(1.18));
+            },
+          ),
           if (s is ReplaceAnnot)
             IconButton(
               tooltip: 'تعديل النص',
@@ -774,9 +841,10 @@ class _EditorScreenState extends State<EditorScreen> {
               },
             ),
           IconButton(
-              tooltip: 'حذف',
-              icon: const Icon(Icons.delete, color: Color(0xFFD32F2F)),
-              onPressed: _deleteSelected),
+            tooltip: 'حذف',
+            icon: const Icon(Icons.delete, color: Color(0xFFD32F2F)),
+            onPressed: _deleteSelected,
+          ),
           const Text('اسحب للتحريك • إصبعان للتكبير'),
         ],
       ),
@@ -793,13 +861,20 @@ class _EditorScreenState extends State<EditorScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(icon,
-                      color: active ? Theme.of(context).colorScheme.primary : null),
-                  Text(label,
-                      maxLines: 1,
-                      style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: active ? FontWeight.bold : null)),
+                  Icon(
+                    icon,
+                    color: active
+                        ? Theme.of(context).colorScheme.primary
+                        : null,
+                  ),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: active ? FontWeight.bold : null,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -816,31 +891,60 @@ class _EditorScreenState extends State<EditorScreen> {
             Row(
               children: [
                 tool(Icons.draw, 'توقيع', _addSignature, false),
-                tool(Icons.text_fields, 'كتابة', () => setState(() {
-                      _tool = _Tool.text;
-                      _selected = null;
-                    }), _tool == _Tool.text),
-                tool(Icons.find_replace, 'استبدال', () => setState(() {
-                      _tool = _Tool.replace;
-                      _selected = null;
-                    }), _tool == _Tool.replace),
-                tool(Icons.edit, 'قلم', () => setState(() {
-                      _tool = _Tool.pen;
-                      _selected = null;
-                    }), _tool == _Tool.pen),
-                tool(Icons.border_color, 'تظليل', () => setState(() {
-                      _tool = _Tool.highlight;
-                      _selected = null;
-                      if (_color != const Color(0xFFFFEB3B)) {
-                        _color = const Color(0xFFFFEB3B);
-                      }
-                    }), _tool == _Tool.highlight),
-                tool(Icons.auto_fix_normal, 'ممحاة', () => setState(() {
-                      _tool = _Tool.eraser;
-                      _selected = null;
-                    }), _tool == _Tool.eraser),
-                tool(Icons.open_with, 'تحريك', () => setState(() => _tool = _Tool.move),
-                    _tool == _Tool.move),
+                tool(
+                  Icons.text_fields,
+                  'كتابة',
+                  () => setState(() {
+                    _tool = _Tool.text;
+                    _selected = null;
+                  }),
+                  _tool == _Tool.text,
+                ),
+                tool(
+                  Icons.find_replace,
+                  'استبدال',
+                  () => setState(() {
+                    _tool = _Tool.replace;
+                    _selected = null;
+                  }),
+                  _tool == _Tool.replace,
+                ),
+                tool(
+                  Icons.edit,
+                  'قلم',
+                  () => setState(() {
+                    _tool = _Tool.pen;
+                    _selected = null;
+                  }),
+                  _tool == _Tool.pen,
+                ),
+                tool(
+                  Icons.border_color,
+                  'تظليل',
+                  () => setState(() {
+                    _tool = _Tool.highlight;
+                    _selected = null;
+                    if (_color != const Color(0xFFFFEB3B)) {
+                      _color = const Color(0xFFFFEB3B);
+                    }
+                  }),
+                  _tool == _Tool.highlight,
+                ),
+                tool(
+                  Icons.auto_fix_normal,
+                  'ممحاة',
+                  () => setState(() {
+                    _tool = _Tool.eraser;
+                    _selected = null;
+                  }),
+                  _tool == _Tool.eraser,
+                ),
+                tool(
+                  Icons.open_with,
+                  'تحريك',
+                  () => setState(() => _tool = _Tool.move),
+                  _tool == _Tool.move,
+                ),
               ],
             ),
             Row(
@@ -849,20 +953,22 @@ class _EditorScreenState extends State<EditorScreen> {
                   icon: const Icon(Icons.chevron_right),
                   onPressed: _page > 0
                       ? () => setState(() {
-                            _page--;
-                            _selected = null;
-                          })
+                          _page--;
+                          _selected = null;
+                        })
                       : null,
                 ),
-                Text('${_page + 1} / ${doc.pages.length}',
-                    textDirection: TextDirection.ltr),
+                Text(
+                  '${_page + 1} / ${doc.pages.length}',
+                  textDirection: TextDirection.ltr,
+                ),
                 IconButton(
                   icon: const Icon(Icons.chevron_left),
                   onPressed: _page < doc.pages.length - 1
                       ? () => setState(() {
-                            _page++;
-                            _selected = null;
-                          })
+                          _page++;
+                          _selected = null;
+                        })
                       : null,
                 ),
                 const Spacer(),
@@ -884,8 +990,9 @@ class _EditorScreenState extends State<EditorScreen> {
                         color: c,
                         shape: BoxShape.circle,
                         border: Border.all(
-                            color: _color == c ? Colors.amber : Colors.black12,
-                            width: _color == c ? 3 : 1),
+                          color: _color == c ? Colors.amber : Colors.black12,
+                          width: _color == c ? 3 : 1,
+                        ),
                       ),
                     ),
                   ),
@@ -922,11 +1029,12 @@ class _PagePainter extends CustomPainter {
     if (d != null) {
       canvas.drawRect(d, Paint()..color = const Color(0x331976D2));
       canvas.drawRect(
-          d,
-          Paint()
-            ..color = const Color(0xFF1976D2)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.5);
+        d,
+        Paint()
+          ..color = const Color(0xFF1976D2)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5,
+      );
     }
   }
 
@@ -985,7 +1093,11 @@ class _SignaturePickerState extends State<_SignaturePicker> {
                   child: ListTile(
                     title: SizedBox(
                       height: 56,
-                      child: Image.file(f, fit: BoxFit.contain, alignment: Alignment.centerRight),
+                      child: Image.file(
+                        f,
+                        fit: BoxFit.contain,
+                        alignment: Alignment.centerRight,
+                      ),
                     ),
                     onTap: () => Navigator.pop(context, f),
                     trailing: IconButton(
@@ -1000,7 +1112,9 @@ class _SignaturePickerState extends State<_SignaturePicker> {
                 ),
             const SizedBox(height: 8),
             OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(48),
+              ),
               onPressed: _new,
               icon: const Icon(Icons.add),
               label: const Text('رسم توقيع جديد'),
