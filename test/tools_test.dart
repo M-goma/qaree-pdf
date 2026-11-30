@@ -72,4 +72,26 @@ void main() {
       expect(() => PdfTools.rearrange('test/sample.pdf', [], out), throwsA(isA<PdfToolException>()));
     });
   });
+
+  testWidgets('camera orientation (EXIF) is respected and manual rotation works', (tester) async {
+    await tester.runAsync(() async {
+      await pdfrxInitialize();
+      // صورة مخزّنة بالعرض (1600×1200) لكن الكاميرا سجّلت أنها رأسية (EXIF = 6)
+      final raw = img.Image(width: 1600, height: 1200)..clear(img.ColorRgb8(240, 240, 240));
+      raw.exif.imageIfd.orientation = 6;
+      final p = '${tmp.path}/exif.jpg';
+      File(p).writeAsBytesSync(img.encodeJpg(raw));
+      final out1 = '${tmp.path}/exif.pdf';
+      await PdfTools.imagesToPdf([p], outPath: out1);
+      final d1 = await PdfDocument.openFile(out1);
+      expect(d1.pages[0].height > d1.pages[0].width, isTrue, reason: 'يجب أن تظهر رأسية كما في الكاميرا');
+      await d1.dispose();
+      // تدوير يدوي مرة واحدة (90°) يجعلها بالعرض
+      final out2 = '${tmp.path}/exif_rot.pdf';
+      await PdfTools.imagesToPdf([p], outPath: out2, quarters: [1]);
+      final d2 = await PdfDocument.openFile(out2);
+      expect(d2.pages[0].width > d2.pages[0].height, isTrue);
+      await d2.dispose();
+    });
+  });
 }

@@ -14,6 +14,7 @@ import '../ui/app_theme.dart';
 import '../ui/motion.dart';
 import 'merge_screen.dart';
 import 'pro_screen.dart';
+import 'scan_review_screen.dart';
 import 'settings_screen.dart';
 import 'viewer_screen.dart';
 
@@ -156,12 +157,7 @@ class _HomeScreenState extends State<HomeScreen> {
       );
       messenger.hideCurrentSnackBar();
       if (r == null || !mounted) return;
-      final (path, name) = r;
-      await prefs.touchRecent(path, name, 1);
-      if (!mounted) return;
-      Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => ViewerScreen(path: path, name: name)),
-      );
+      await _review(r, enhance: false, allowCamera: false);
     } on ScannerUnavailable catch (e) {
       messenger.hideCurrentSnackBar();
       if (mounted) await _cameraFallback(e.details);
@@ -204,30 +200,25 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
     if (go != true || !mounted) return;
-    final picker = ImagePicker();
-    final shots = <String>[];
-    while (mounted) {
-      final x = await picker.pickImage(source: ImageSource.camera, imageQuality: 92);
-      if (x == null) break;
-      shots.add(x.path);
-      if (!mounted) return;
-      final more = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text('تم تصوير ${shots.length} ${shots.length == 1 ? 'صفحة' : 'صفحات'}'),
-          content: const Text('هل تريد تصوير صفحة أخرى؟'),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إنهاء وحفظ')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('صفحة أخرى')),
-          ],
-        ),
-      );
-      if (more != true) break;
-    }
-    if (shots.isEmpty || !mounted) return;
-    await _runTool(
-      () => PdfTools.imagesToPdf(shots, enhance: true, prefix: 'مسح ضوئي'),
-      'جارٍ تحسين الصور وتحويلها إلى PDF...',
+    // بدون ضغط من منتقي الصور حتى يبقى اتجاه الكاميرا مسجّلًا كما هو
+    final x = await ImagePicker().pickImage(source: ImageSource.camera);
+    if (x == null || !mounted) return;
+    await _review([x.path], enhance: true, allowCamera: true);
+  }
+
+  /// شاشة مراجعة الصفحات (تدوير/حذف) ثم فتح الملف الناتج
+  Future<void> _review(List<String> images,
+      {required bool enhance, required bool allowCamera}) async {
+    final r = await Navigator.of(context).push<(String, String)>(
+      MaterialPageRoute(
+        builder: (_) => ScanReviewScreen(
+            images: images, enhance: enhance, allowCamera: allowCamera),
+      ),
+    );
+    if (r == null || !mounted) return;
+    final (path, name) = r;
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => ViewerScreen(path: path, name: name)),
     );
   }
 

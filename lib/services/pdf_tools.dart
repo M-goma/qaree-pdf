@@ -33,7 +33,8 @@ class PdfTools {
   /// الماسح الضوئي من Google (يقص الورقة ويعدّل الإضاءة تلقائيًا)
   /// [onDownloading]: يُستدعى أول مرة أثناء تحميل الإضافة من Google (النسبة أو -1)
   /// يعيد (المسار، الاسم) أو null لو ألغى المستخدم
-  static Future<(String, String)?> scan({
+  /// يعيد مسارات صور الصفحات (للمراجعة قبل الحفظ) أو null لو ألغى المستخدم
+  static Future<List<String>?> scan({
     void Function(int percent)? onDownloading,
   }) async {
     _scanChannel.setMethodCallHandler((call) async {
@@ -42,15 +43,9 @@ class PdfTools {
       }
     });
     try {
-      final path = await _scanChannel.invokeMethod<String>('scan');
-      if (path == null) return null;
-      final name = 'مسح ضوئي ${_stamp()}.pdf';
-      final out = await LocalLibrary.newPath(name);
-      await File(path).copy(out);
-      try {
-        await File(path).delete();
-      } catch (_) {}
-      return (out, out.split('/').last);
+      final paths = await _scanChannel.invokeListMethod<String>('scan');
+      if (paths == null || paths.isEmpty) return null;
+      return paths;
     } on PlatformException catch (e) {
       throw ScannerUnavailable('${e.code}: ${e.message ?? '-'}');
     } on MissingPluginException catch (e) {
@@ -66,6 +61,7 @@ class PdfTools {
     String? outPath,
     bool enhance = false,
     String prefix = 'صور',
+    List<int>? quarters, // تدوير إضافي لكل صفحة (عدد مرات 90° مع عقارب الساعة)
   }) async {
     if (paths.isEmpty) throw PdfToolException('لم تُختر أي صورة');
     final pages = <PdfPage>[];
@@ -73,7 +69,8 @@ class PdfTools {
     try {
       for (var i = 0; i < paths.length; i++) {
         final path = paths[i];
-        final prepared = await Isolate.run(() => _prepareImage(path, enhance));
+        final q = quarters == null || i >= quarters.length ? 0 : quarters[i];
+        final prepared = await Isolate.run(() => _prepareImage(path, enhance, q));
         if (prepared == null) {
           throw PdfToolException('لا يمكن قراءة الصورة رقم ${i + 1}');
         }
@@ -169,10 +166,12 @@ class PdfTools {
 }
 
 /// يعمل في خيط منفصل حتى لا تتجمد الشاشة: يقرأ الصورة، يصحح اتجاهها، ويصغّرها
-(Uint8List, int, int)? _prepareImage(String path, bool enhance) {
+(Uint8List, int, int)? _prepareImage(String path, bool enhance, int quarters) {
   final decoded = img.decodeImage(File(path).readAsBytesSync());
   if (decoded == null) return null;
+  // يطبّق اتجاه الكاميرا المسجّل داخل الصورة (EXIF) مرة واحدة فقط
   var im = img.bakeOrientation(decoded);
+  if (quarters % 4 != 0) im = img.copyRotate(im, angle: 90 * (quarters % 4));
   const maxSide = 2200;
   if (im.width > maxSide || im.height > maxSide) {
     im = im.width >= im.height

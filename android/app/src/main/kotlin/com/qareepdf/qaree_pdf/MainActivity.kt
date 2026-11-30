@@ -74,7 +74,7 @@ class MainActivity : FlutterActivity() {
         val options = GmsDocumentScannerOptions.Builder()
             .setGalleryImportAllowed(true)
             .setPageLimit(50)
-            .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_PDF)
+            .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
             .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
             .build()
         val scanner = GmsDocumentScanning.getClient(options)
@@ -145,17 +145,22 @@ class MainActivity : FlutterActivity() {
             return
         }
         try {
-            val uri = GmsDocumentScanningResult.fromActivityResultIntent(data)?.pdf?.uri
-            if (uri == null) {
-                r.error("result", "لم يُرجع الماسح ملفًا", null)
+            // نأخذ صور الصفحات ونبني ملف PDF بأنفسنا مع احترام اتجاه كل صورة
+            val pages = GmsDocumentScanningResult.fromActivityResultIntent(data)?.pages
+            if (pages.isNullOrEmpty()) {
+                r.error("result", "لم يُرجع الماسح أي صفحة", null)
                 return
             }
             val dir = File(cacheDir, "scans").apply { mkdirs() }
-            val out = File(dir, "scan_${System.currentTimeMillis()}.pdf")
-            contentResolver.openInputStream(uri)?.use { input ->
-                out.outputStream().use { input.copyTo(it) }
+            val stamp = System.currentTimeMillis()
+            val paths = pages.mapIndexed { i, page ->
+                val out = File(dir, "scan_${stamp}_$i.jpg")
+                contentResolver.openInputStream(page.imageUri)?.use { input ->
+                    out.outputStream().use { input.copyTo(it) }
+                }
+                out.absolutePath
             }
-            r.success(out.absolutePath)
+            r.success(paths)
         } catch (e: Exception) {
             r.error("result", describe(e), null)
         }
