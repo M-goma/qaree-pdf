@@ -12,10 +12,8 @@ import 'screens/home_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'ui/app_theme.dart';
 import 'services/prefs.dart';
-import 'services/purchase_service.dart';
 
 late final AppPrefs prefs;
-late final PurchaseService purchases;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -28,9 +26,6 @@ Future<void> main() async {
     ], ofl);
   });
   prefs = await AppPrefs.load();
-  await prefs.startTrialIfNeeded();
-  purchases = PurchaseService(prefs);
-  purchases.init(); // لا ننتظره حتى لا يتأخر فتح التطبيق
   runApp(const QareeApp());
 }
 

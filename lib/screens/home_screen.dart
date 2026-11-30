@@ -42,62 +42,11 @@ class _HomeScreenState extends State<HomeScreen> {
     });
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       UpdateService.silentCheck(ScaffoldMessenger.of(context));
-      _trialNotices();
       try {
         final path = await _channel.invokeMethod<String>('getInitialFile');
         if (path != null) _openExternal(path);
       } catch (_) {}
     });
-  }
-
-  Future<void> _trialNotices() async {
-    if (prefs.inTrial && prefs.takeTrialWelcome()) {
-      await showDialog<void>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          icon: const Icon(Icons.card_giftcard, size: 48, color: Colors.amber),
-          title: const Text('هدية ترحيب 🎁'),
-          content: Text(
-            'كل مزايا النسخة الكاملة مفتوحة لك مجانًا لمدة ${daysAr(AppPrefs.trialDays)}:\n'
-            'التوقيع، والتعديل، والبحث، والوضع الليلي، والعلامات المرجعية.',
-            textAlign: TextAlign.center,
-          ),
-          actions: [
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('ابدأ الآن'),
-            ),
-          ],
-        ),
-      );
-    } else if (prefs.takeTrialEndNotice() && mounted) {
-      await showDialog<void>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          icon: const Icon(Icons.hourglass_bottom, size: 44),
-          title: const Text('انتهت التجربة المجانية'),
-          content: Text(
-            'نتمنى أن التطبيق أعجبك 🌷\n'
-            'احصل على كل المزايا مدى الحياة بدفعة واحدة ${purchases.priceLabel}.\n'
-            'القراءة وفتح الملفات تبقى مجانية دائمًا.',
-            textAlign: TextAlign.center,
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('لاحقًا'),
-            ),
-            FilledButton(
-              onPressed: () {
-                Navigator.pop(ctx);
-                openProScreen(context);
-              },
-              child: const Text('عرض النسخة الكاملة'),
-            ),
-          ],
-        ),
-      );
-    }
   }
 
   Future<void> _runTool(
@@ -307,18 +256,6 @@ class _HomeScreenState extends State<HomeScreen> {
             title: const Text('قارئ الملفات'),
             actions: [
               IconButton(
-                tooltip: prefs.isPurchased
-                    ? 'النسخة الكاملة مفعّلة'
-                    : 'النسخة الكاملة',
-                icon: Icon(
-                  prefs.isPurchased
-                      ? Icons.workspace_premium
-                      : Icons.star_outline,
-                  color: prefs.isPurchased ? Colors.amber : null,
-                ),
-                onPressed: () => openProScreen(context),
-              ),
-              IconButton(
                 tooltip: 'الإعدادات',
                 icon: const Icon(Icons.settings_outlined),
                 onPressed: () => Navigator.push(
@@ -336,10 +273,7 @@ class _HomeScreenState extends State<HomeScreen> {
           body: ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
             children: [
-              if (!prefs.isPurchased)
-                FadeSlideIn(
-                  child: _ProBanner(onTap: () => openProScreen(context)),
-                ),
+              FadeSlideIn(child: _FreeBadge()),
               const SizedBox(height: 12),
               _ToolsRow(
                 onOpen: _pickFile,
@@ -501,59 +435,30 @@ class _RecentTile extends StatelessWidget {
   }
 }
 
-class _ProBanner extends StatelessWidget {
-  const _ProBanner({required this.onTap});
-  final VoidCallback onTap;
-
+class _FreeBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final t = appThemes[prefs.themeIndex.clamp(0, appThemes.length - 1)];
-    return Tilt3D(
-      maxAngle: 0.1,
-      onTap: onTap,
-      child: AnimatedGradient(
-        colors: [scheme.primary, t.accent],
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            children: [
-              Spin3D(
-                seconds: 6,
-                child: Icon(
-                  prefs.inTrial ? Icons.card_giftcard : Icons.workspace_premium,
-                  color: Colors.amberAccent,
-                  size: 40,
-                ),
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: dark ? const Color(0xFF1B3A1F) : const Color(0xFFE8F5E9),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.verified, color: dark ? const Color(0xFF81C784) : const Color(0xFF2E7D32)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'كل المزايا مجانية بالكامل، بلا إعلانات وبلا اشتراك',
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                color: dark ? const Color(0xFFC8E6C9) : const Color(0xFF1B5E20),
               ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      prefs.inTrial
-                          ? 'تجربة مجانية: متبقٍّ ${daysAr(prefs.trialDaysLeft)}'
-                          : 'النسخة الكاملة مدى الحياة',
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      prefs.inTrial
-                          ? 'احتفظ بالتوقيع والتعديل للأبد بدفعة واحدة ${purchases.priceLabel}'
-                          : 'التوقيع، التعديل، البحث، الوضع الليلي — بدفعة واحدة ${purchases.priceLabel}',
-                      style: const TextStyle(color: Colors.white, height: 1.5),
-                    ),
-                  ],
-                ),
-              ),
-              const Icon(Icons.chevron_left, color: Colors.white),
-            ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }

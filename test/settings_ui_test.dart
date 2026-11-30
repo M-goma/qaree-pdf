@@ -12,7 +12,6 @@ import 'package:qaree_pdf/main.dart';
 import 'package:qaree_pdf/screens/settings_screen.dart';
 import 'package:qaree_pdf/screens/home_screen.dart';
 import 'package:qaree_pdf/services/prefs.dart';
-import 'package:qaree_pdf/services/purchase_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Future<void> _font(String family, String path) async {
@@ -49,8 +48,6 @@ void main() {
       await _font('Roboto', '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf');
       await _font('MaterialIcons', '/opt/sdk/flutter/bin/cache/dart-sdk/bin/resources/devtools/assets/fonts/MaterialIcons-Regular.otf');
       prefs = await AppPrefs.load();
-      await prefs.startTrialIfNeeded();
-      purchases = PurchaseService(prefs);
     });
     tester.view.physicalSize = const Size(1080, 2160);
     tester.view.devicePixelRatio = 2.5;
@@ -59,9 +56,9 @@ void main() {
     await _shot(tester, const AboutScreen(), '/tmp/about.png');
     expect(find.text('الإصدار 1.2.0 (5)'), findsOneWidget);
     await _shot(tester, const HomeScreen(), '/tmp/home_trial.png');
-    expect(find.text('هدية ترحيب 🎁'), findsOneWidget);
-    await tester.tap(find.text('ابدأ الآن'));
-    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('كل المزايا مجانية بالكامل، بلا إعلانات وبلا اشتراك'), findsOneWidget);
+    expect(find.byTooltip('النسخة الكاملة'), findsNothing);
     await _shot(tester, const SettingsScreen(), '/tmp/settings_trial.png');
+    await tester.pump(const Duration(seconds: 2));
   });
 }

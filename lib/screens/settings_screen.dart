@@ -4,10 +4,9 @@ import 'package:share_plus/share_plus.dart';
 
 import '../editor/signature_store.dart';
 import '../main.dart';
-import '../services/prefs.dart' show daysAr;
 import '../services/update_service.dart';
 import '../ui/app_theme.dart';
-import 'pro_screen.dart';
+import '../ui/developer_card.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -15,53 +14,11 @@ class SettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([prefs, purchases]),
+      listenable: prefs,
       builder: (context, _) => Scaffold(
         appBar: AppBar(title: const Text('الإعدادات')),
         body: ListView(
           children: [
-            const _Header('النسخة الكاملة'),
-            ListTile(
-              leading: Icon(
-                prefs.isPurchased
-                    ? Icons.workspace_premium
-                    : prefs.inTrial
-                    ? Icons.card_giftcard
-                    : Icons.star_outline,
-                color: prefs.isPurchased || prefs.inTrial ? Colors.amber : null,
-              ),
-              title: Text(
-                prefs.isPurchased
-                    ? 'مفعّلة مدى الحياة ✅'
-                    : prefs.inTrial
-                    ? 'تجربة مجانية — متبقٍّ ${daysAr(prefs.trialDaysLeft)}'
-                    : 'انتهت التجربة المجانية',
-              ),
-              subtitle: prefs.isPurchased
-                  ? null
-                  : Text(
-                      'احصل عليها مدى الحياة بـ ${purchases.priceLabel} مرة واحدة',
-                    ),
-              onTap: () => openProScreen(context),
-            ),
-            if (!prefs.isPurchased)
-              ListTile(
-                leading: const Icon(Icons.restore),
-                title: const Text('استعادة الشراء'),
-                subtitle: const Text('لو اشتريت من قبل على هذا الحساب'),
-                onTap: () async {
-                  await purchases.restore();
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'جارٍ التحقق من مشترياتك على Google Play...',
-                        ),
-                      ),
-                    );
-                  }
-                },
-              ),
             const _Header('المظهر'),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -137,11 +94,8 @@ class SettingsScreen extends StatelessWidget {
             SwitchListTile(
               secondary: const Icon(Icons.dark_mode),
               title: const Text('الوضع الليلي للملفات'),
-              subtitle: prefs.isPro ? null : const Text('ضمن النسخة الكاملة'),
               value: prefs.nightMode,
-              onChanged: (v) {
-                if (requirePro(context)) prefs.setNightMode(v);
-              },
+              onChanged: prefs.setNightMode,
             ),
             const _Header('البيانات'),
             ListTile(
@@ -191,6 +145,15 @@ class SettingsScreen extends StatelessWidget {
               onTap: () => Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => const AboutScreen()),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                'تطوير $kDeveloperName',
+                textAlign: TextAlign.center,
+                textDirection: TextDirection.rtl,
+                style: TextStyle(color: Theme.of(context).colorScheme.outline),
               ),
             ),
           ],
@@ -250,10 +213,12 @@ class AboutScreen extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           const Text(
-            'اقرأ ملفات PDF ووقّعها بسهولة.\nبلا إعلانات، وملفاتك لا تغادر جهازك.',
+            'اقرأ PDF ووورد وإكسل وباوربوينت، ووقّع ملفاتك بسهولة.\nمجاني بالكامل، بلا إعلانات، وملفاتك لا تغادر جهازك.',
             textAlign: TextAlign.center,
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 20),
+          const DeveloperCard(),
+          const SizedBox(height: 16),
           FilledButton.icon(
             style: FilledButton.styleFrom(
               minimumSize: const Size.fromHeight(50),

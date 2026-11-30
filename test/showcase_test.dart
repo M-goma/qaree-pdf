@@ -11,10 +11,8 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:qaree_pdf/main.dart';
 import 'package:qaree_pdf/screens/home_screen.dart';
 import 'package:qaree_pdf/screens/onboarding_screen.dart';
-import 'package:qaree_pdf/screens/pro_screen.dart';
 import 'package:qaree_pdf/screens/settings_screen.dart';
 import 'package:qaree_pdf/services/prefs.dart';
-import 'package:qaree_pdf/services/purchase_service.dart';
 import 'package:qaree_pdf/ui/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -48,8 +46,7 @@ Future<void> _shot(WidgetTester tester, Widget home, String out, {int theme = 0,
 void main() {
   testWidgets('showcase screens', (tester) async {
     SharedPreferences.setMockInitialValues({
-      'trial_welcomed': true,
-      'recent_files': [
+            'recent_files': [
         '{"path":"/x/1","name":"خطة التدريب 2027.docx","lastPage":1,"openedAt":"2026-11-29T10:00:00"}',
         '{"path":"/x/2","name":"رواتب نوفمبر.xlsx","lastPage":1,"openedAt":"2026-11-29T09:00:00"}',
         '{"path":"/x/3","name":"عرض الربع الرابع.pptx","lastPage":1,"openedAt":"2026-11-28T09:00:00"}',
@@ -61,15 +58,15 @@ void main() {
       await _font('NotoSansArabic', 'assets/fonts/NotoSansArabic.ttf');
       await _font('MaterialIcons', '/opt/sdk/flutter/bin/cache/dart-sdk/bin/resources/devtools/assets/fonts/MaterialIcons-Regular.otf');
       prefs = await AppPrefs.load();
-      await prefs.startTrialIfNeeded();
-      purchases = PurchaseService(prefs);
     });
     tester.view.physicalSize = const Size(1080, 2160);
     tester.view.devicePixelRatio = 2.5;
     await _shot(tester, OnboardingScreen(onDone: () {}), '/tmp/s_onboarding.png');
     await _shot(tester, const HomeScreen(), '/tmp/s_home_red.png');
     await _shot(tester, const HomeScreen(), '/tmp/s_home_blue_dark.png', theme: 1, dark: true);
-    await _shot(tester, const ProScreen(), '/tmp/s_pro_purple.png', theme: 3);
+    await _shot(tester, const AboutScreen(), '/tmp/s_about.png', theme: 0, wait: 1.5);
+    expect(find.text('MR-Gomaa'), findsOneWidget);
+    expect(find.text('واتساب'), findsOneWidget);
     await _shot(tester, const SettingsScreen(), '/tmp/s_settings_green.png', theme: 2);
     // صفحة الترحيب أثناء الانتقال (تأثير المكعب)
     await _shot(tester, OnboardingScreen(onDone: () {}), '/tmp/s_onb2.png');
