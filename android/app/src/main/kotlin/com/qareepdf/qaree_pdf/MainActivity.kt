@@ -34,6 +34,7 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         initialPath = extractPdf(intent)
         setupScanner(flutterEngine)
+        setupShare(flutterEngine)
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName).also {
             it.setMethodCallHandler { call, result ->
                 if (call.method == "getInitialFile") {
@@ -47,6 +48,45 @@ class MainActivity : FlutterActivity() {
     }
 
     // ---------------- الماسح الضوئي ----------------
+    // ---------------- إرسال ملف إلى واتساب مباشرة ----------------
+    private fun setupShare(flutterEngine: FlutterEngine) {
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "qaree/share").setMethodCallHandler { call, result ->
+            if (call.method != "whatsapp") return@setMethodCallHandler result.notImplemented()
+            try {
+                val src = File(call.argument<String>("path")!!)
+                val name = call.argument<String>("name") ?: src.name
+                val dir = File(cacheDir, "share").apply { mkdirs() }
+                val out = File(dir, name.replace(Regex("[\\\\/:*?\"<>|]"), "_"))
+                src.copyTo(out, overwrite = true)
+                val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.qareefiles", out)
+                val mime = when (out.extension.lowercase()) {
+                    "pdf" -> "application/pdf"
+                    "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                    "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                    "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+                    else -> "*/*"
+                }
+                val pkg = listOf("com.whatsapp", "com.whatsapp.w4b").firstOrNull {
+                    try { packageManager.getPackageInfo(it, 0); true } catch (e: Exception) { false }
+                }
+                if (pkg == null) {
+                    result.success(false) // واتساب غير مثبّت
+                    return@setMethodCallHandler
+                }
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = mime
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    setPackage(pkg)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                startActivity(intent)
+                result.success(true)
+            } catch (e: Throwable) {
+                result.error("share", describe(e), null)
+            }
+        }
+    }
+
     private fun setupScanner(flutterEngine: FlutterEngine) {
         scanChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "qaree/scanner").also {
             it.setMethodCallHandler { call, result ->

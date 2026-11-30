@@ -73,6 +73,7 @@ class PdfTools {
     ScanColor color = ScanColor.original,
     String prefix = 'صور',
     List<int>? quarters, // تدوير إضافي لكل صفحة (عدد مرات 90° مع عقارب الساعة)
+    void Function(int done, int total)? onProgress,
   }) async {
     if (paths.isEmpty) throw PdfToolException('لم تُختر أي صورة');
     final pages = <PdfPage>[];
@@ -96,6 +97,7 @@ class PdfTools {
         );
         docs.add(d);
         pages.add(d.pages.first);
+        onProgress?.call(i + 1, paths.length);
       }
       final name = '$prefix ${_stamp()}.pdf';
       final out = outPath ?? await LocalLibrary.newPath(name);

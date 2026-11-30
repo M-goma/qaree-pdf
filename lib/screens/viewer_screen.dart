@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:pdfrx/pdfrx.dart';
 
-import 'package:share_plus/share_plus.dart';
+import '../ui/file_actions.dart';
 
 import '../editor/editor_screen.dart';
 import 'pages_screen.dart';
@@ -9,9 +9,11 @@ import '../main.dart';
 import 'pro_screen.dart';
 
 class ViewerScreen extends StatefulWidget {
-  const ViewerScreen({super.key, required this.path, required this.name});
+  const ViewerScreen({super.key, required this.path, required this.name, this.doneTitle});
   final String path;
   final String name;
+  /// لو موجود: تظهر شاشة النجاح فور فتح الملف (بعد التوقيع أو تعديل الصفحات)
+  final String? doneTitle;
 
   @override
   State<ViewerScreen> createState() => _ViewerScreenState();
@@ -31,6 +33,14 @@ class _ViewerScreenState extends State<ViewerScreen> {
   void initState() {
     super.initState();
     prefs.touchRecent(widget.path, widget.name, prefs.lastPageOf(widget.path));
+    final t = widget.doneTitle;
+    if (t != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          showDoneSheet(context, path: widget.path, name: widget.name, title: t, alreadyOpen: true);
+        }
+      });
+    }
   }
 
   void _onSearchUpdate() {
@@ -116,14 +126,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
     );
   }
 
-  Future<void> _share() async {
-    await SharePlus.instance.share(
-      ShareParams(
-        files: [XFile(widget.path, mimeType: 'application/pdf')],
-        fileNameOverrides: [widget.name],
-      ),
-    );
-  }
+  Future<void> _share() => showShareSheet(context, widget.path, widget.name);
 
   Future<void> _openPages() async {
     if (!requirePro(context)) return;
@@ -134,47 +137,65 @@ class _ViewerScreenState extends State<ViewerScreen> {
     );
     if (result == null || !mounted) return;
     final (path, name) = result;
-    final messenger = ScaffoldMessenger.of(context);
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(
-        builder: (_) => ViewerScreen(path: path, name: name),
+        builder: (_) => ViewerScreen(path: path, name: name, doneTitle: 'تم حفظ الصفحات'),
       ),
     );
-    messenger.showSnackBar(SnackBar(content: Text('تم حفظ «$name»')));
   }
 
-  Future<void> _openEditor() async {
-    if (!requirePro(context)) return;
+  Future<void> _openEditor({bool signature = false}) async {
     final result = await Navigator.of(context).push<(String, String)>(
       MaterialPageRoute(
         builder: (_) => EditorScreen(
           path: widget.path,
           name: widget.name,
           initialPage: _page - 1,
+          startWithSignature: signature,
         ),
       ),
     );
     if (result == null || !mounted) return;
     final (path, name) = result;
-    final messenger = ScaffoldMessenger.of(context);
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(
-        builder: (_) => ViewerScreen(path: path, name: name),
+        builder: (_) => ViewerScreen(
+            path: path,
+            name: name,
+            doneTitle: signature ? 'تم حفظ الملف الموقّع' : 'تم حفظ التعديلات'),
       ),
     );
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text('تم حفظ «$name»'),
-        duration: const Duration(seconds: 6),
-        action: SnackBarAction(
-          label: 'مشاركة',
-          onPressed: () => SharePlus.instance.share(
-            ShareParams(
-              files: [XFile(path, mimeType: 'application/pdf')],
-              fileNameOverrides: [name],
+  }
+
+  Widget _bottomBar() {
+    final scheme = Theme.of(context).colorScheme;
+    Widget item(IconData icon, String label, VoidCallback onTap) => Expanded(
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Icon(icon, color: scheme.primary),
+                const SizedBox(height: 2),
+                Text(label,
+                    maxLines: 1,
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+              ]),
             ),
           ),
-        ),
+        );
+    return Material(
+      elevation: 8,
+      color: scheme.surface,
+      child: SafeArea(
+        top: false,
+        child: Row(children: [
+          item(Icons.draw, 'توقيع', () => _openEditor(signature: true)),
+          item(Icons.edit_note, 'تعديل', _openEditor),
+          item(Icons.search, 'بحث', () => setState(() => _searching = true)),
+          item(Icons.view_carousel, 'الصفحات', _openPages),
+          item(Icons.share, 'مشاركة', _share),
+        ]),
       ),
     );
   }
@@ -231,18 +252,6 @@ class _ViewerScreenState extends State<ViewerScreen> {
       title: Text(widget.name, maxLines: 1, overflow: TextOverflow.ellipsis),
       actions: [
         IconButton(
-          tooltip: 'تعديل وتوقيع',
-          icon: const Icon(Icons.draw),
-          onPressed: _openEditor,
-        ),
-        IconButton(
-          tooltip: 'بحث',
-          icon: const Icon(Icons.search),
-          onPressed: () {
-            if (requirePro(context)) setState(() => _searching = true);
-          },
-        ),
-        IconButton(
           tooltip: 'الوضع الليلي',
           icon: Icon(prefs.nightMode ? Icons.light_mode : Icons.dark_mode),
           onPressed: () {
@@ -260,17 +269,14 @@ class _ViewerScreenState extends State<ViewerScreen> {
           onSelected: (v) {
             if (v == 'goto') _goToPageDialog();
             if (v == 'marks') _showBookmarks();
-            if (v == 'share') _share();
-            if (v == 'pages') _openPages();
+            if (v == 'info') FileActions.info(context, widget.path, widget.name);
+            if (v == 'print') FileActions.printFile(context, widget.path, widget.name);
           },
           itemBuilder: (_) => const [
-            PopupMenuItem(value: 'share', child: Text('مشاركة الملف')),
-            PopupMenuItem(
-              value: 'pages',
-              child: Text('إدارة الصفحات (حذف، تدوير، ترتيب)'),
-            ),
-            PopupMenuItem(value: 'goto', child: Text('الانتقال إلى صفحة')),
-            PopupMenuItem(value: 'marks', child: Text('العلامات المرجعية')),
+            PopupMenuItem(value: 'goto', child: ListTile(leading: Icon(Icons.low_priority), title: Text('الانتقال إلى صفحة'))),
+            PopupMenuItem(value: 'marks', child: ListTile(leading: Icon(Icons.bookmarks), title: Text('العلامات المرجعية'))),
+            PopupMenuItem(value: 'print', child: ListTile(leading: Icon(Icons.print), title: Text('طباعة'))),
+            PopupMenuItem(value: 'info', child: ListTile(leading: Icon(Icons.info_outline), title: Text('معلومات الملف'))),
           ],
         ),
       ],
@@ -314,6 +320,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
 
         return Scaffold(
           appBar: _buildAppBar(),
+          bottomNavigationBar: _searching ? null : _bottomBar(),
           body: Stack(
             children: [
               // ملفات PDF تُعرض دائمًا من اليسار لليمين مهما كانت لغة الواجهة

@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import '../main.dart';
 import '../services/local_library.dart';
 import '../services/pdf_tools.dart';
-import 'viewer_screen.dart';
 
 /// دمج عدة ملفات PDF في ملف واحد بالترتيب الذي تختاره
 class MergeScreen extends StatefulWidget {
@@ -41,11 +40,7 @@ class _MergeScreenState extends State<MergeScreen> {
       );
       await prefs.touchRecent(path, name, 1);
       if (!mounted) return;
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
-          builder: (_) => ViewerScreen(path: path, name: name),
-        ),
-      );
+      Navigator.of(context).pop((path, name));
     } on PdfToolException catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);

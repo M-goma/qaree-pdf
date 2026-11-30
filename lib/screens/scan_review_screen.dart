@@ -20,6 +20,7 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
   late final List<String> _pages = [...widget.images];
   late final List<int> _quarters = List.filled(widget.images.length, 0, growable: true);
   bool _saving = false;
+  String _progressText = '';
   late ScanColor _color =
       ScanColor.values[prefs.scanColorIndex.clamp(0, ScanColor.values.length - 1)];
 
@@ -83,6 +84,9 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
         color: _color,
         prefix: 'مسح ضوئي',
         quarters: _quarters,
+        onProgress: (d, t) {
+          if (mounted) setState(() => _progressText = '${(d * 100 / t).round()}% ($d من $t)');
+        },
       );
       await prefs.touchRecent(path, name, 1);
       for (final p in widget.images) {
@@ -113,11 +117,11 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
         ],
       ),
       body: _saving
-          ? const Center(
+          ? Center(
               child: Column(mainAxisSize: MainAxisSize.min, children: [
-                CircularProgressIndicator(),
-                SizedBox(height: 16),
-                Text('جارٍ حفظ ملف PDF...'),
+                const CircularProgressIndicator(),
+                const SizedBox(height: 16),
+                Text('جارٍ حفظ ملف PDF... $_progressText'),
               ]),
             )
           : Column(
@@ -130,7 +134,7 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
                   ),
                 ),
                 SizedBox(
-                  height: 46,
+                  height: 46 * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.6),
                   child: ListView(
                     scrollDirection: Axis.horizontal,
                     padding: const EdgeInsets.symmetric(horizontal: 12),

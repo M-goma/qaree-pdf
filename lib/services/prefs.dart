@@ -123,6 +123,37 @@ class AppPrefs extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// إعادة تسمية ملف في القائمة الأخيرة (مع الحفاظ على آخر صفحة)
+  Future<void> renameRecent(String oldPath, String newPath, String newName) async {
+    final raw = _sp.getStringList(_kRecent) ?? [];
+    final out = <String>[];
+    for (final s in raw) {
+      final f = RecentFile.fromJson(jsonDecode(s) as Map<String, dynamic>);
+      out.add(f.path == oldPath
+          ? jsonEncode(RecentFile(path: newPath, name: newName, lastPage: f.lastPage, openedAt: f.openedAt).toJson())
+          : s);
+    }
+    await _sp.setStringList(_kRecent, out);
+    final marks = _sp.getStringList('bookmarks_$oldPath');
+    if (marks != null) {
+      await _sp.setStringList('bookmarks_$newPath', marks);
+      await _sp.remove('bookmarks_$oldPath');
+    }
+    notifyListeners();
+  }
+
+  /// إرجاع ملف للقائمة بعد حذفه بالخطأ (زر «تراجع»)
+  Future<void> restoreRecent(RecentFile f) async {
+    final raw = _sp.getStringList(_kRecent) ?? [];
+    raw.insert(0, jsonEncode(f.toJson()));
+    await _sp.setStringList(_kRecent, raw);
+    notifyListeners();
+  }
+
+  /// تفضيل عام: هل ظهرت نصيحة أداة معيّنة من قبل؟
+  bool tipShown(String id) => _sp.getBool('tip_$id') ?? false;
+  Future<void> markTip(String id) => _sp.setBool('tip_$id', true);
+
   Future<void> clearRecent() async {
     await _sp.remove(_kRecent);
     notifyListeners();

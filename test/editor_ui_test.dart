@@ -10,6 +10,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:qaree_pdf/editor/editor_screen.dart';
+import 'package:qaree_pdf/main.dart';
+import 'package:qaree_pdf/services/prefs.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:qaree_pdf/screens/pages_screen.dart';
 
 Future<void> _font(String family, String path) async {
@@ -19,7 +22,9 @@ Future<void> _font(String family, String path) async {
 
 void main() {
   testWidgets('editor renders, draws and shows tools', (tester) async {
+    SharedPreferences.setMockInitialValues({});
     await tester.runAsync(() async {
+      prefs = await AppPrefs.load();
       await pdfrxInitialize();
       await _font('Roboto', '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf');
       await _font('MaterialIcons', '/opt/sdk/flutter/bin/cache/dart-sdk/bin/resources/devtools/assets/fonts/MaterialIcons-Regular.otf');
@@ -39,7 +44,7 @@ void main() {
       await tester.pump();
     }
     // قلم: ارسم خطًا
-    await tester.tap(find.text('قلم'));
+    await tester.tap(find.text('رسم'));
     await tester.pump();
     final page = find.byType(CustomPaint).at(1);
     final c = tester.getCenter(page);

@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 
@@ -11,13 +10,14 @@ import '../main.dart';
 import '../services/doc_kind.dart';
 import '../services/pdf_tools.dart';
 import 'pro_screen.dart';
-import 'viewer_screen.dart';
+import '../ui/file_actions.dart';
 
 /// عارض وورد وإكسل وباوربوينت داخل التطبيق (بدون إنترنت)
 class OfficeViewerScreen extends StatefulWidget {
-  const OfficeViewerScreen({super.key, required this.path, required this.name});
+  const OfficeViewerScreen({super.key, required this.path, required this.name, this.autoExport = false});
   final String path;
   final String name;
+  final bool autoExport; // مهمة «حوّل إلى PDF»: يبدأ الحفظ كـ PDF تلقائيًا بعد العرض
 
   @override
   State<OfficeViewerScreen> createState() => _OfficeViewerScreenState();
@@ -81,6 +81,11 @@ class _OfficeViewerScreenState extends State<OfficeViewerScreen> {
           _loading = false;
           _parts = (m['parts'] as num?)?.toInt() ?? 0;
         });
+        if (widget.autoExport) {
+          Future.delayed(const Duration(milliseconds: 600), () {
+            if (mounted && !_exporting) _exportPdf();
+          });
+        }
       case 'part':
         setState(() => _partName = m['name'] as String?);
       case 'error':
@@ -131,8 +136,7 @@ class _OfficeViewerScreenState extends State<OfficeViewerScreen> {
       }
       if (!mounted) return;
       setState(() => _exporting = false);
-      Navigator.of(context).push(
-          MaterialPageRoute(builder: (_) => ViewerScreen(path: path, name: name)));
+      await showDoneSheet(context, path: path, name: name, title: 'تم الحفظ كـ PDF');
     } on PdfToolException catch (e) {
       if (!mounted) return;
       setState(() => _exporting = false);
@@ -140,10 +144,7 @@ class _OfficeViewerScreenState extends State<OfficeViewerScreen> {
     }
   }
 
-  Future<void> _share() => SharePlus.instance.share(ShareParams(
-        files: [XFile(widget.path)],
-        fileNameOverrides: [widget.name],
-      ));
+  Future<void> _share() => showShareSheet(context, widget.path, widget.name);
 
   @override
   Widget build(BuildContext context) {

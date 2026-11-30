@@ -12,10 +12,11 @@ import '../services/pdf_tools.dart';
 import '../services/prefs.dart';
 import '../services/update_service.dart';
 import '../ui/app_theme.dart';
+import '../editor/editor_screen.dart';
+import '../ui/file_actions.dart';
 import '../ui/motion.dart';
 import 'merge_screen.dart';
 import 'office_viewer_screen.dart';
-import 'pro_screen.dart';
 import 'scan_review_screen.dart';
 import 'settings_screen.dart';
 import 'viewer_screen.dart';
@@ -31,6 +32,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// قناة تستقبل الملفات المفتوحة من تطبيقات أخرى ("فتح باستخدام")
   static const _channel = MethodChannel('qaree/intent');
   DocKind? _filter;
+  String _query = '';
 
   @override
   void initState() {
@@ -49,10 +51,13 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
+  final _progress = ValueNotifier<String>('');
+
   Future<void> _runTool(
     Future<(String, String)?> Function() job,
     String waitText,
   ) async {
+    _progress.value = waitText;
     final nav = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
     showDialog<void>(
@@ -65,7 +70,12 @@ class _HomeScreenState extends State<HomeScreen> {
             children: [
               const CircularProgressIndicator(),
               const SizedBox(width: 16),
-              Expanded(child: Text(waitText)),
+              Expanded(
+                child: ValueListenableBuilder<String>(
+                  valueListenable: _progress,
+                  builder: (_, v, _) => Text(v),
+                ),
+              ),
             ],
           ),
         ),
@@ -74,14 +84,10 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       final r = await job();
       nav.pop();
-      if (r == null) return;
+      if (r == null || !mounted) return;
       final (path, name) = r;
       await prefs.touchRecent(path, name, 1);
-      nav.push(
-        MaterialPageRoute(
-          builder: (_) => ViewerScreen(path: path, name: name),
-        ),
-      );
+      if (mounted) await showDoneSheet(context, path: path, name: name, title: 'تم إنشاء ملف PDF');
     } on PdfToolException catch (e) {
       nav.pop();
       messenger.showSnackBar(SnackBar(content: Text(e.message)));
@@ -169,9 +175,7 @@ class _HomeScreenState extends State<HomeScreen> {
     );
     if (r == null || !mounted) return;
     final (path, name) = r;
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => ViewerScreen(path: path, name: name)),
-    );
+    await showDoneSheet(context, path: path, name: name, title: 'تم حفظ المسح الضوئي');
   }
 
 
@@ -184,16 +188,81 @@ class _HomeScreenState extends State<HomeScreen> {
     ];
     if (paths.isEmpty || !mounted) return;
     await _runTool(
-      () => PdfTools.imagesToPdf(paths),
-      'جارٍ تحويل ${paths.length} صورة إلى PDF...',
+      () => PdfTools.imagesToPdf(paths, onProgress: (d, t) {
+        _progress.value = 'جارٍ التحويل... ${(d * 100 / t).round()}% ($d من $t)';
+      }),
+      'جارٍ تحويل ${paths.length} ${paths.length == 1 ? 'صورة' : 'صور'} إلى PDF...',
     );
   }
 
   /// دمج الملفات: ضمن النسخة الكاملة
-  void _merge() {
-    if (!requirePro(context)) return;
-    Navigator.of(context)
-        .push(MaterialPageRoute(builder: (_) => const MergeScreen()));
+  Future<void> _merge() async {
+    final r = await Navigator.of(context)
+        .push<(String, String)>(MaterialPageRoute(builder: (_) => const MergeScreen()));
+    if (r == null || !mounted) return;
+    await showDoneSheet(context, path: r.$1, name: r.$2, title: 'تم دمج الملفات');
+  }
+
+  /// مهمة «وقّع مستندًا»: اختيار ملف PDF ثم فتح التوقيع مباشرة
+  Future<void> _signTask() async {
+    final res = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['pdf']);
+    final path = res?.path;
+    if (path == null || !mounted) return;
+    final saved = await LocalLibrary.import(path, res!.name);
+    if (!mounted) return;
+    final r = await Navigator.of(context).push<(String, String)>(MaterialPageRoute(
+      builder: (_) => EditorScreen(path: saved, name: res.name, startWithSignature: true),
+    ));
+    if (r == null || !mounted) return;
+    await showDoneSheet(context, path: r.$1, name: r.$2, title: 'تم حفظ الملف الموقّع');
+  }
+
+  /// مهمة «حوّل إلى PDF»: من الصور أو من وورد/إكسل/باوربوينت
+  Future<void> _convertTask() async {
+    final choice = await showModalBottomSheet<int>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text('حوّل إلى PDF', style: Theme.of(ctx).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          ListTile(
+            leading: const CircleAvatar(child: Icon(Icons.photo_library)),
+            title: const Text('صور من المعرض'),
+            subtitle: const Text('كل صورة تصبح صفحة'),
+            onTap: () => Navigator.pop(ctx, 0),
+          ),
+          ListTile(
+            leading: const CircleAvatar(child: Icon(Icons.description)),
+            title: const Text('ملف وورد أو إكسل أو باوربوينت'),
+            subtitle: const Text('يُحفظ كـ PDF بنفس الشكل'),
+            onTap: () => Navigator.pop(ctx, 1),
+          ),
+          const SizedBox(height: 12),
+        ]),
+      ),
+    );
+    if (choice == 0) return _images();
+    if (choice != 1 || !mounted) return;
+    final res = await FilePicker.pickFile(
+        type: FileType.custom, allowedExtensions: ['docx', 'xlsx', 'pptx', 'docm', 'xlsm', 'pptm']);
+    final path = res?.path;
+    if (path == null || !mounted) return;
+    final saved = await LocalLibrary.import(path, res!.name);
+    if (!mounted) return;
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => OfficeViewerScreen(path: saved, name: res.name, autoExport: true),
+    ));
+  }
+
+  /// إزالة من القائمة مع إمكانية التراجع
+  void _removeRecent(RecentFile f) {
+    prefs.removeRecent(f.path);
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text('أُزيل «${f.name}» من القائمة'),
+      action: SnackBarAction(label: 'تراجع', onPressed: () => prefs.restoreRecent(f)),
+    ));
   }
 
   Future<void> _pickFile() async {
@@ -241,16 +310,26 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  String get _greeting {
+    final h = DateTime.now().hour;
+    if (h < 12) return 'صباح الخير 👋';
+    if (h < 18) return 'مساء النور 👋';
+    return 'مساء الخير 👋';
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.6);
     return ListenableBuilder(
       listenable: prefs,
       builder: (context, _) {
         final all = prefs.recentFiles;
-        final recent = _filter == null
-            ? all
-            : all.where((f) => DocKind.of(f.name) == _filter).toList();
+        final q = _query.trim().toLowerCase();
+        final recent = all
+            .where((f) => _filter == null || DocKind.of(f.name) == _filter)
+            .where((f) => q.isEmpty || f.name.toLowerCase().contains(q))
+            .toList();
         return Scaffold(
           appBar: AppBar(
             title: const Text('قارئ الملفات'),
@@ -271,29 +350,73 @@ class _HomeScreenState extends State<HomeScreen> {
             label: const Text('فتح ملف'),
           ),
           body: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
             children: [
-              FadeSlideIn(child: _FreeBadge()),
-              const SizedBox(height: 12),
-              _ToolsRow(
-                onOpen: _pickFile,
-                onScan: _scan,
-                onImages: _images,
-                onMerge: _merge,
-              ),
-              const SizedBox(height: 16),
               FadeSlideIn(
-                index: 5,
-                child: Text(
-                  'الملفات الأخيرة',
-                  style: Theme.of(context).textTheme.titleMedium
-                      ?.copyWith(fontWeight: FontWeight.w700),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(_greeting,
+                        style: Theme.of(context)
+                            .textTheme
+                            .headlineSmall
+                            ?.copyWith(fontWeight: FontWeight.w800)),
+                    Text('ماذا تريد أن تفعل اليوم؟',
+                        style: TextStyle(color: scheme.onSurfaceVariant)),
+                    const SizedBox(height: 4),
+                    Row(children: [
+                      Icon(Icons.verified, size: 16, color: Colors.green.shade600),
+                      const SizedBox(width: 4),
+                      Text('مجاني بالكامل • بلا إعلانات',
+                          style: TextStyle(
+                              fontSize: 12,
+                              color: Colors.green.shade700,
+                              fontWeight: FontWeight.w700)),
+                    ]),
+                  ],
                 ),
               ),
-              const SizedBox(height: 8),
-              if (all.isNotEmpty)
+              const SizedBox(height: 14),
+              _TaskGrid(
+                onSign: _signTask,
+                onScan: _scan,
+                onMerge: _merge,
+                onConvert: _convertTask,
+              ),
+              const SizedBox(height: 18),
+              FadeSlideIn(
+                index: 5,
+                child: Row(children: [
+                  Expanded(
+                    child: Text('الملفات الأخيرة',
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w800)),
+                  ),
+                  if (all.isNotEmpty)
+                    Text('${all.length} ${all.length == 1 ? 'ملف' : 'ملفات'}',
+                        style: TextStyle(color: scheme.outline, fontSize: 12)),
+                ]),
+              ),
+              if (all.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                TextField(
+                  onChanged: (v) => setState(() => _query = v),
+                  decoration: InputDecoration(
+                    hintText: 'ابحث في ملفاتك...',
+                    prefixIcon: const Icon(Icons.search),
+                    filled: true,
+                    isDense: true,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
                 SizedBox(
-                  height: 40,
+                  height: 42 * scale,
                   child: ListView(
                     scrollDirection: Axis.horizontal,
                     children: [
@@ -311,73 +434,48 @@ class _HomeScreenState extends State<HomeScreen> {
                     ],
                   ),
                 ),
-              const SizedBox(height: 4),
-              if (recent.isEmpty && _filter != null)
+                const SizedBox(height: 4),
+              ],
+              if (all.isNotEmpty && recent.isEmpty)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 40),
-                  child: Text('لا توجد ملفات ${_filter!.label} حديثة',
+                  child: Text('لا توجد ملفات تطابق البحث',
                       textAlign: TextAlign.center, style: TextStyle(color: scheme.outline)),
                 ),
               if (all.isEmpty)
                 Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 64),
-                  child: Column(
-                    children: [
-                      Float3D(
-                        child: Container(
-                          width: 110,
-                          height: 110,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(28),
-                            gradient: LinearGradient(
-                              colors: [
-                                scheme.primary,
-                                appThemes[prefs.themeIndex.clamp(
-                                      0,
-                                      appThemes.length - 1,
-                                    )]
-                                    .accent,
-                              ],
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: scheme.primary.withValues(alpha: .35),
-                                blurRadius: 30,
-                                offset: const Offset(0, 16),
-                              ),
-                            ],
-                          ),
-                          child: const Icon(
-                            Icons.picture_as_pdf,
-                            size: 60,
-                            color: Colors.white,
-                          ),
+                  padding: const EdgeInsets.symmetric(vertical: 36),
+                  child: Column(children: [
+                    Float3D(
+                      child: Container(
+                        width: 96,
+                        height: 96,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(26),
+                          gradient: LinearGradient(colors: [
+                            scheme.primary,
+                            appThemes[prefs.themeIndex.clamp(0, appThemes.length - 1)].accent,
+                          ]),
                         ),
+                        child: const Icon(Icons.folder_copy, size: 52, color: Colors.white),
                       ),
-                      const SizedBox(height: 12),
-                      const SizedBox(height: 12),
-                      const Text('لا توجد ملفات بعد'),
-                      const SizedBox(height: 4),
-                      Text(
-                        'افتح PDF أو وورد أو إكسل أو باوربوينت',
-                        style: TextStyle(color: scheme.outline),
-                      ),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(height: 16),
+                    const Text('لا توجد ملفات بعد',
+                        style: TextStyle(fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 4),
+                    Text('افتح PDF أو وورد أو إكسل أو باوربوينت من زر «فتح ملف»',
+                        textAlign: TextAlign.center, style: TextStyle(color: scheme.outline)),
+                  ]),
                 ),
               for (final (i, f) in recent.indexed)
                 FadeSlideIn(
                   key: ValueKey(f.path),
                   index: 6 + i,
-                  child: _RecentTile(file: f, onOpen: _openPath),
-                ),
-              if (!prefs.isPro && recent.length >= AppPrefs.freeRecentLimit)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(
-                    'النسخة المجانية تعرض آخر ${AppPrefs.freeRecentLimit} ملفات فقط',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: scheme.outline),
+                  child: _RecentTile(
+                    file: f,
+                    onOpen: _openPath,
+                    onRemove: () => _removeRecent(f),
                   ),
                 ),
             ],
@@ -388,26 +486,36 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
+String _ago(DateTime t) {
+  final d = DateTime.now().difference(t);
+  if (d.inMinutes < 1) return 'الآن';
+  if (d.inHours < 1) return 'منذ ${d.inMinutes} د';
+  if (d.inDays < 1) return 'اليوم ${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+  if (d.inDays == 1) return 'أمس';
+  if (d.inDays == 2) return 'منذ يومين';
+  if (d.inDays < 7) return 'منذ ${d.inDays} أيام';
+  return '${t.year}/${t.month}/${t.day}';
+}
+
 class _RecentTile extends StatelessWidget {
-  const _RecentTile({required this.file, required this.onOpen});
+  const _RecentTile({required this.file, required this.onOpen, required this.onRemove});
   final RecentFile file;
   final void Function(String path, {String? name}) onOpen;
+  final VoidCallback onRemove;
 
   @override
   Widget build(BuildContext context) {
     final kind = DocKind.of(file.name);
     return Tilt3D(
-      maxAngle: 0.08,
+      maxAngle: 0.06,
       onTap: () => onOpen(file.path, name: file.name),
       child: Card(
         child: ListTile(
+          contentPadding: const EdgeInsetsDirectional.only(start: 12, end: 4),
           leading: Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
-              color: kind.color,
-              borderRadius: BorderRadius.circular(12),
-            ),
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(color: kind.color, borderRadius: BorderRadius.circular(12)),
             alignment: Alignment.center,
             child: Text(kind.badge,
                 style: TextStyle(
@@ -415,19 +523,40 @@ class _RecentTile extends StatelessWidget {
                     fontWeight: FontWeight.w800,
                     fontSize: kind.badge.length > 1 ? 11 : 16)),
           ),
-          title: Text(
-            file.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
+          title: Text(file.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w600)),
           subtitle: Text(kind == DocKind.pdf
-              ? 'PDF • توقفت عند صفحة ${file.lastPage}'
-              : kind.label),
-          trailing: IconButton(
-            tooltip: 'إزالة من القائمة',
-            icon: const Icon(Icons.close),
-            onPressed: () => LocalLibrary.remove(file.path),
+              ? '${kind.label} • ${_ago(file.openedAt)} • صفحة ${file.lastPage}'
+              : '${kind.label} • ${_ago(file.openedAt)}'),
+          trailing: PopupMenuButton<String>(
+            tooltip: 'خيارات الملف',
+            icon: const Icon(Icons.more_vert),
+            onSelected: (v) {
+              switch (v) {
+                case 'open':
+                  onOpen(file.path, name: file.name);
+                case 'whatsapp':
+                  FileActions.whatsapp(context, file.path, file.name);
+                case 'share':
+                  FileActions.share(file.path, file.name);
+                case 'rename':
+                  FileActions.rename(context, file.path, file.name);
+                case 'info':
+                  FileActions.info(context, file.path, file.name);
+                case 'remove':
+                  onRemove();
+              }
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'open', child: ListTile(leading: Icon(Icons.folder_open), title: Text('فتح'))),
+              PopupMenuItem(value: 'whatsapp', child: ListTile(leading: Icon(Icons.chat, color: Color(0xFF25D366)), title: Text('إرسال واتساب'))),
+              PopupMenuItem(value: 'share', child: ListTile(leading: Icon(Icons.share), title: Text('مشاركة'))),
+              PopupMenuItem(value: 'rename', child: ListTile(leading: Icon(Icons.edit), title: Text('إعادة تسمية'))),
+              PopupMenuItem(value: 'info', child: ListTile(leading: Icon(Icons.info_outline), title: Text('معلومات الملف'))),
+              PopupMenuItem(value: 'remove', child: ListTile(leading: Icon(Icons.delete_outline, color: Color(0xFFD32F2F)), title: Text('إزالة من القائمة', style: TextStyle(color: Color(0xFFD32F2F))))),
+            ],
           ),
         ),
       ),
@@ -435,114 +564,59 @@ class _RecentTile extends StatelessWidget {
   }
 }
 
-class _FreeBadge extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: dark ? const Color(0xFF1B3A1F) : const Color(0xFFE8F5E9),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.verified, color: dark ? const Color(0xFF81C784) : const Color(0xFF2E7D32)),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              'كل المزايا مجانية بالكامل، بلا إعلانات وبلا اشتراك',
-              style: TextStyle(
-                fontWeight: FontWeight.w700,
-                color: dark ? const Color(0xFFC8E6C9) : const Color(0xFF1B5E20),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ToolsRow extends StatelessWidget {
-  const _ToolsRow({
-    required this.onOpen,
+/// بطاقات المهام: «ماذا تريد أن تفعل؟»
+class _TaskGrid extends StatelessWidget {
+  const _TaskGrid({
+    required this.onSign,
     required this.onScan,
-    required this.onImages,
     required this.onMerge,
+    required this.onConvert,
   });
-  final VoidCallback onOpen, onScan, onImages, onMerge;
+  final VoidCallback onSign, onScan, onMerge, onConvert;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    var n = 0;
-    Widget tile(IconData icon, String label, VoidCallback onTap, Color color) =>
-        Expanded(
-          child: FadeSlideIn(
-            index: ++n,
-            child: Tilt3D(
-              onTap: onTap,
-              child: Card(
-                margin: const EdgeInsets.symmetric(horizontal: 4),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 48,
-                        height: 48,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [color.withValues(alpha: .75), color],
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: color.withValues(alpha: .35),
-                              blurRadius: 10,
-                              offset: const Offset(0, 5),
-                            ),
-                          ],
-                        ),
-                        child: Icon(icon, color: Colors.white),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        label,
-                        maxLines: 1,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+    Widget card(int i, IconData icon, String title, String sub, List<Color> colors, VoidCallback onTap) =>
+        FadeSlideIn(
+          index: i,
+          child: Tilt3D(
+            onTap: onTap,
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 100),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(20),
+                gradient: LinearGradient(
+                    begin: Alignment.topRight, end: Alignment.bottomLeft, colors: colors),
+                boxShadow: [
+                  BoxShadow(color: colors.first.withValues(alpha: .3), blurRadius: 14, offset: const Offset(0, 6)),
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(icon, color: Colors.white, size: 28),
+                  const SizedBox(height: 8),
+                  Text(title,
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15)),
+                  Text(sub, style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                ],
               ),
             ),
           ),
         );
-    return Row(
-      children: [
-        tile(Icons.folder_open, 'فتح ملف', onOpen, scheme.primary),
-        tile(
-          Icons.document_scanner,
-          'مسح ضوئي',
-          onScan,
-          const Color(0xFF1565C0),
-        ),
-        tile(
-          Icons.photo_library,
-          'صور إلى PDF',
-          onImages,
-          const Color(0xFF2E7D32),
-        ),
-        tile(Icons.merge_type, 'دمج ملفات', onMerge, const Color(0xFF6A1B9A)),
-      ],
-    );
+    return Column(children: [
+      Row(children: [
+        Expanded(child: card(1, Icons.draw, 'وقّع مستندًا', 'اختر الملف ثم وقّع', const [Color(0xFF1565C0), Color(0xFF42A5F5)], onSign)),
+        const SizedBox(width: 10),
+        Expanded(child: card(2, Icons.document_scanner, 'امسح ورقة', 'بالكاميرا إلى PDF', const [Color(0xFF2E7D32), Color(0xFF66BB6A)], onScan)),
+      ]),
+      const SizedBox(height: 10),
+      Row(children: [
+        Expanded(child: card(3, Icons.merge_type, 'ادمج ملفات', 'عدة ملفات في واحد', const [Color(0xFF6A1B9A), Color(0xFFAB47BC)], onMerge)),
+        const SizedBox(width: 10),
+        Expanded(child: card(4, Icons.transform, 'حوّل إلى PDF', 'صور / وورد / إكسل', const [Color(0xFFD24726), Color(0xFFFF8A65)], onConvert)),
+      ]),
+    ]);
   }
 }

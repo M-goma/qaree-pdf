@@ -25,10 +25,12 @@ class EditorScreen extends StatefulWidget {
     required this.path,
     required this.name,
     this.initialPage = 0,
+    this.startWithSignature = false,
   });
   final String path;
   final String name;
   final int initialPage; // يبدأ من 0
+  final bool startWithSignature; // مهمة «وقّع مستندًا»: يفتح قائمة التوقيع فورًا
 
   @override
   State<EditorScreen> createState() => _EditorScreenState();
@@ -85,6 +87,11 @@ class _EditorScreenState extends State<EditorScreen> {
         _doc = d;
         _page = _page.clamp(0, d.pages.length - 1);
       });
+      if (widget.startWithSignature) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _addSignature();
+        });
+      }
     } catch (e) {
       setState(() => _error = 'تعذّر فتح الملف للتعديل');
     }
@@ -482,6 +489,85 @@ class _EditorScreenState extends State<EditorScreen> {
     });
   }
 
+  // ---------- النصائح لأول مرة ----------
+  String? _tipId;
+  String? _tipText;
+
+  void _tip(String id, String text) {
+    if (prefs.tipShown(id)) return;
+    setState(() {
+      _tipId = id;
+      _tipText = text;
+    });
+  }
+
+  void _dismissTip() {
+    final id = _tipId;
+    if (id != null) prefs.markTip(id);
+    setState(() {
+      _tipId = null;
+      _tipText = null;
+    });
+  }
+
+  static const _tips = {
+    _Tool.text: 'المس أي خانة في الصفحة واكتب فيها مباشرة. تقدر تضيف تاريخ اليوم وعلامة ✓ بضغطة.',
+    _Tool.pen: 'ارسم بإصبعك على الصفحة. غيّر اللون من الدوائر بالأسفل.',
+    _Tool.eraser: 'المس أي خط أو نص أو توقيع لحذفه. ولو مسحت بالغلط اضغط ↩ تراجع.',
+    _Tool.highlight: 'مرّر إصبعك على الكلام لتظليله باللون الأصفر.',
+    _Tool.replace: 'المس كلمة لتغييرها، أو اسحب حول سطر كامل، ثم اكتب النص الجديد مكانه.',
+    _Tool.move: 'المس أي نص أو توقيع لتحديده، ثم اسحبه لمكانه وكبّره بإصبعين.',
+  };
+
+  void _select(_Tool t) {
+    setState(() {
+      _tool = t;
+      _selected = null;
+      if (t == _Tool.highlight && _color != const Color(0xFFFFEB3B)) {
+        _color = const Color(0xFFFFEB3B);
+      }
+    });
+    final tip = _tips[t];
+    if (tip != null) _tip('editor_${t.name}', tip);
+  }
+
+  Future<void> _moreTools() async {
+    final t = await showModalBottomSheet<Object>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            leading: const CircleAvatar(child: Icon(Icons.border_color)),
+            title: const Text('تظليل'),
+            subtitle: const Text('لوّن الكلام المهم بالأصفر'),
+            onTap: () => Navigator.pop(ctx, _Tool.highlight),
+          ),
+          ListTile(
+            leading: const CircleAvatar(child: Icon(Icons.find_replace)),
+            title: const Text('استبدال الكلام'),
+            subtitle: const Text('امسح كلمة أو سطر واكتب مكانه'),
+            onTap: () => Navigator.pop(ctx, _Tool.replace),
+          ),
+          ListTile(
+            leading: const CircleAvatar(child: Icon(Icons.open_with)),
+            title: const Text('تحريك وتكبير'),
+            subtitle: const Text('حرّك التوقيع أو النص وغيّر حجمه'),
+            onTap: () => Navigator.pop(ctx, _Tool.move),
+          ),
+          ListTile(
+            leading: const CircleAvatar(child: Icon(Icons.delete_sweep_outlined)),
+            title: const Text('مسح كل تعديلات الصفحة'),
+            onTap: () => Navigator.pop(ctx, 'clear'),
+          ),
+          const SizedBox(height: 8),
+        ]),
+      ),
+    );
+    if (t is _Tool) _select(t);
+    if (t == 'clear') _clearPage();
+  }
+
   Future<void> _addSignature() async {
     final file = await showModalBottomSheet<File>(
       context: context,
@@ -497,6 +583,8 @@ class _EditorScreenState extends State<EditorScreen> {
       _selected = a;
       _tool = _Tool.move;
     });
+    _tip('editor_signature',
+        'اسحب التوقيع لمكانه، وكبّره بإصبعين. اضغط «حفظ» أعلى الشاشة عند الانتهاء.');
   }
 
   void _deleteSelected() {
@@ -666,6 +754,42 @@ class _EditorScreenState extends State<EditorScreen> {
                     child: Stack(
                       children: [
                         Positioned.fill(child: _buildPage(doc)),
+                        if (_tipText != null)
+                          Positioned(
+                            left: 12,
+                            right: 12,
+                            bottom: 64,
+                            child: Material(
+                              elevation: 6,
+                              color: const Color(0xFF1565C0),
+                              borderRadius: BorderRadius.circular(16),
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(14, 12, 6, 6),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                      const Icon(Icons.lightbulb, color: Colors.amberAccent),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(_tipText!,
+                                            style: const TextStyle(color: Colors.white, height: 1.6)),
+                                      ),
+                                    ]),
+                                    Align(
+                                      alignment: AlignmentDirectional.centerEnd,
+                                      child: TextButton(
+                                        onPressed: _dismissTip,
+                                        child: const Text('فهمت',
+                                            style: TextStyle(
+                                                color: Colors.white, fontWeight: FontWeight.w800)),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
                         if (_selected != null ||
                             _tool == _Tool.eraser ||
                             _tool == _Tool.replace ||
@@ -891,59 +1015,26 @@ class _EditorScreenState extends State<EditorScreen> {
             Row(
               children: [
                 tool(Icons.draw, 'توقيع', _addSignature, false),
+                tool(Icons.text_fields, 'كتابة', () => _select(_Tool.text), _tool == _Tool.text),
+                tool(Icons.edit, 'رسم', () => _select(_Tool.pen), _tool == _Tool.pen),
+                tool(Icons.auto_fix_normal, 'ممحاة', () => _select(_Tool.eraser), _tool == _Tool.eraser),
                 tool(
-                  Icons.text_fields,
-                  'كتابة',
-                  () => setState(() {
-                    _tool = _Tool.text;
-                    _selected = null;
-                  }),
-                  _tool == _Tool.text,
-                ),
-                tool(
-                  Icons.find_replace,
-                  'استبدال',
-                  () => setState(() {
-                    _tool = _Tool.replace;
-                    _selected = null;
-                  }),
-                  _tool == _Tool.replace,
-                ),
-                tool(
-                  Icons.edit,
-                  'قلم',
-                  () => setState(() {
-                    _tool = _Tool.pen;
-                    _selected = null;
-                  }),
-                  _tool == _Tool.pen,
-                ),
-                tool(
-                  Icons.border_color,
-                  'تظليل',
-                  () => setState(() {
-                    _tool = _Tool.highlight;
-                    _selected = null;
-                    if (_color != const Color(0xFFFFEB3B)) {
-                      _color = const Color(0xFFFFEB3B);
-                    }
-                  }),
-                  _tool == _Tool.highlight,
-                ),
-                tool(
-                  Icons.auto_fix_normal,
-                  'ممحاة',
-                  () => setState(() {
-                    _tool = _Tool.eraser;
-                    _selected = null;
-                  }),
-                  _tool == _Tool.eraser,
-                ),
-                tool(
-                  Icons.open_with,
-                  'تحريك',
-                  () => setState(() => _tool = _Tool.move),
-                  _tool == _Tool.move,
+                  _tool == _Tool.highlight
+                      ? Icons.border_color
+                      : _tool == _Tool.replace
+                          ? Icons.find_replace
+                          : _tool == _Tool.move
+                              ? Icons.open_with
+                              : Icons.more_horiz,
+                  _tool == _Tool.highlight
+                      ? 'تظليل'
+                      : _tool == _Tool.replace
+                          ? 'استبدال'
+                          : _tool == _Tool.move
+                              ? 'تحريك'
+                              : 'المزيد',
+                  _moreTools,
+                  _tool == _Tool.highlight || _tool == _Tool.replace || _tool == _Tool.move,
                 ),
               ],
             ),

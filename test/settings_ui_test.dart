@@ -56,7 +56,8 @@ void main() {
     await _shot(tester, const AboutScreen(), '/tmp/about.png');
     expect(find.text('الإصدار 1.2.0 (5)'), findsOneWidget);
     await _shot(tester, const HomeScreen(), '/tmp/home_trial.png');
-    expect(find.text('كل المزايا مجانية بالكامل، بلا إعلانات وبلا اشتراك'), findsOneWidget);
+    expect(find.text('مجاني بالكامل • بلا إعلانات'), findsOneWidget);
+    expect(find.text('وقّع مستندًا'), findsOneWidget);
     expect(find.byTooltip('النسخة الكاملة'), findsNothing);
     await _shot(tester, const SettingsScreen(), '/tmp/settings_trial.png');
     await tester.pump(const Duration(seconds: 2));
