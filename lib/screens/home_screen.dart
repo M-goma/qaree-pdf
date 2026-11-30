@@ -109,7 +109,7 @@ class _HomeScreenState extends State<HomeScreen> {
       );
       messenger.hideCurrentSnackBar();
       if (r == null || !mounted) return;
-      await _review(r, enhance: false, allowCamera: false);
+      await _review(r, allowCamera: false);
     } on ScannerUnavailable catch (e) {
       messenger.hideCurrentSnackBar();
       if (mounted) await _cameraFallback(e.details);
@@ -155,16 +155,16 @@ class _HomeScreenState extends State<HomeScreen> {
     // بدون ضغط من منتقي الصور حتى يبقى اتجاه الكاميرا مسجّلًا كما هو
     final x = await ImagePicker().pickImage(source: ImageSource.camera);
     if (x == null || !mounted) return;
-    await _review([x.path], enhance: true, allowCamera: true);
+    await _review([x.path], allowCamera: true);
   }
 
   /// شاشة مراجعة الصفحات (تدوير/حذف) ثم فتح الملف الناتج
   Future<void> _review(List<String> images,
-      {required bool enhance, required bool allowCamera}) async {
+      {required bool allowCamera}) async {
     final r = await Navigator.of(context).push<(String, String)>(
       MaterialPageRoute(
         builder: (_) => ScanReviewScreen(
-            images: images, enhance: enhance, allowCamera: allowCamera),
+            images: images, allowCamera: allowCamera),
       ),
     );
     if (r == null || !mounted) return;

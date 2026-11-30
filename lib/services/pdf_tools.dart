@@ -7,6 +7,17 @@ import 'package:pdfrx/pdfrx.dart';
 
 import 'local_library.dart';
 
+/// نوع الألوان عند حفظ الصفحات الممسوحة
+enum ScanColor {
+  original('ألوان أصلية'),
+  enhanced('ألوان محسّنة'),
+  gray('رمادي'),
+  bw('أبيض وأسود');
+
+  const ScanColor(this.label);
+  final String label;
+}
+
 /// الماسح المتقدم من Google غير متاح على هذا الجهاز (نعرض بديل الكاميرا)
 class ScannerUnavailable implements Exception {
   ScannerUnavailable(this.details);
@@ -59,7 +70,7 @@ class PdfTools {
   static Future<(String, String)> imagesToPdf(
     List<String> paths, {
     String? outPath,
-    bool enhance = false,
+    ScanColor color = ScanColor.original,
     String prefix = 'صور',
     List<int>? quarters, // تدوير إضافي لكل صفحة (عدد مرات 90° مع عقارب الساعة)
   }) async {
@@ -70,7 +81,8 @@ class PdfTools {
       for (var i = 0; i < paths.length; i++) {
         final path = paths[i];
         final q = quarters == null || i >= quarters.length ? 0 : quarters[i];
-        final prepared = await Isolate.run(() => _prepareImage(path, enhance, q));
+        final mode = color.index;
+        final prepared = await Isolate.run(() => _prepareImage(path, mode, q));
         if (prepared == null) {
           throw PdfToolException('لا يمكن قراءة الصورة رقم ${i + 1}');
         }
@@ -166,7 +178,7 @@ class PdfTools {
 }
 
 /// يعمل في خيط منفصل حتى لا تتجمد الشاشة: يقرأ الصورة، يصحح اتجاهها، ويصغّرها
-(Uint8List, int, int)? _prepareImage(String path, bool enhance, int quarters) {
+(Uint8List, int, int)? _prepareImage(String path, int colorMode, int quarters) {
   final decoded = img.decodeImage(File(path).readAsBytesSync());
   if (decoded == null) return null;
   // يطبّق اتجاه الكاميرا المسجّل داخل الصورة (EXIF) مرة واحدة فقط
@@ -178,9 +190,19 @@ class PdfTools {
         ? img.copyResize(im, width: maxSide)
         : img.copyResize(im, height: maxSide);
   }
-  if (enhance) {
-    // تحسين صورة الورقة: تباين أعلى وخلفية أفتح ليصبح الكلام أوضح
-    im = img.adjustColor(im, contrast: 1.3, brightness: 1.08, saturation: 0.85);
+  switch (ScanColor.values[colorMode]) {
+    case ScanColor.original:
+      break; // الألوان كما صوّرتها الكاميرا
+    case ScanColor.enhanced:
+      // خلفية أنصع وكلام أوضح مع الحفاظ على الألوان (الأختام والتوقيعات والتظليل)
+      im = img.adjustColor(im, contrast: 1.18, brightness: 1.06, saturation: 1.12);
+    case ScanColor.gray:
+      im = img.adjustColor(img.grayscale(im), contrast: 1.15, brightness: 1.04);
+    case ScanColor.bw:
+      // للنصوص فقط: أبيض وأسود بحجم أصغر
+      im = img.luminanceThreshold(
+          img.adjustColor(img.grayscale(im), contrast: 1.3, brightness: 1.08),
+          threshold: 0.55);
   }
   return (img.encodeJpg(im, quality: 85), im.width, im.height);
 }

@@ -94,4 +94,37 @@ void main() {
       await d2.dispose();
     });
   });
+
+  testWidgets('scan color modes: colors kept unless gray or black & white', (tester) async {
+    await tester.runAsync(() async {
+      await pdfrxInitialize();
+      // ورقة بيضاء عليها ختم أحمر وتوقيع أزرق
+      final paper = img.Image(width: 600, height: 800)..clear(img.ColorRgb8(250, 250, 245));
+      img.fillRect(paper, x1: 100, y1: 100, x2: 300, y2: 300, color: img.ColorRgb8(210, 30, 30));
+      img.fillRect(paper, x1: 320, y1: 500, x2: 520, y2: 560, color: img.ColorRgb8(20, 60, 190));
+      final p = '${tmp.path}/paper.jpg';
+      File(p).writeAsBytesSync(img.encodeJpg(paper, quality: 95));
+      Future<List<int>> pixelAt(ScanColor c, double x, double y) async {
+        final out = '${tmp.path}/scan_${c.name}.pdf';
+        await PdfTools.imagesToPdf([p], outPath: out, color: c);
+        final d = await PdfDocument.openFile(out);
+        final pg = d.pages[0];
+        final r = await pg.render(fullWidth: 300, fullHeight: 400, backgroundColor: 0xFFFFFFFF);
+        final px = r!.pixels; // BGRA
+        final o = ((y * 400).round() * 300 + (x * 300).round()) * 4;
+        final rgb = [px[o + 2], px[o + 1], px[o]];
+        r.dispose();
+        await d.dispose();
+        return rgb;
+      }
+      final red = await pixelAt(ScanColor.original, 0.33, 0.25);
+      expect(red[0] > red[1] + 100, isTrue, reason: 'الختم يبقى أحمر: $red');
+      final blue = await pixelAt(ScanColor.enhanced, 0.70, 0.66);
+      expect(blue[2] > blue[0] + 100, isTrue, reason: 'التوقيع يبقى أزرق: $blue');
+      final g = await pixelAt(ScanColor.gray, 0.33, 0.25);
+      expect((g[0] - g[1]).abs() < 12 && (g[1] - g[2]).abs() < 12, isTrue, reason: 'رمادي: $g');
+      final bw = await pixelAt(ScanColor.bw, 0.33, 0.25);
+      expect(bw.every((v) => v < 60 || v > 200), isTrue, reason: 'أبيض وأسود: $bw');
+    });
+  });
 }

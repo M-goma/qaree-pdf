@@ -75,7 +75,7 @@ class MainActivity : FlutterActivity() {
             .setGalleryImportAllowed(true)
             .setPageLimit(50)
             .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
-            .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
+            .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_BASE) // بدون فلاتر: الصورة بألوانها الأصلية
             .build()
         val scanner = GmsDocumentScanning.getClient(options)
         val modules = ModuleInstall.getClient(this)

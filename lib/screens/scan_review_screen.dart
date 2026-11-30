@@ -8,9 +8,8 @@ import '../services/pdf_tools.dart';
 
 /// مراجعة صفحات المسح قبل الحفظ: تدوير، حذف، إضافة صفحة
 class ScanReviewScreen extends StatefulWidget {
-  const ScanReviewScreen({super.key, required this.images, this.enhance = false, this.allowCamera = false});
+  const ScanReviewScreen({super.key, required this.images, this.allowCamera = false});
   final List<String> images;
-  final bool enhance;
   final bool allowCamera; // إضافة صفحات بالكاميرا العادية
 
   @override
@@ -21,6 +20,38 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
   late final List<String> _pages = [...widget.images];
   late final List<int> _quarters = List.filled(widget.images.length, 0, growable: true);
   bool _saving = false;
+  late ScanColor _color =
+      ScanColor.values[prefs.scanColorIndex.clamp(0, ScanColor.values.length - 1)];
+
+  /// معاينة فورية تقريبية لنوع الألوان على الصور المصغّرة
+  static const _grayMatrix = <double>[
+    0.30, 0.59, 0.11, 0, 0,
+    0.30, 0.59, 0.11, 0, 0,
+    0.30, 0.59, 0.11, 0, 0,
+    0, 0, 0, 1, 0,
+  ];
+  static const _enhancedMatrix = <double>[
+    1.22, 0, 0, 0, -10,
+    0, 1.22, 0, 0, -10,
+    0, 0, 1.22, 0, -10,
+    0, 0, 0, 1, 0,
+  ];
+  static const _bwMatrix = <double>[
+    0.9, 1.77, 0.33, 0, -250,
+    0.9, 1.77, 0.33, 0, -250,
+    0.9, 1.77, 0.33, 0, -250,
+    0, 0, 0, 1, 0,
+  ];
+
+  Widget _preview(Widget child) => switch (_color) {
+        ScanColor.original => child,
+        ScanColor.enhanced => ColorFiltered(
+            colorFilter: const ColorFilter.matrix(_enhancedMatrix), child: child),
+        ScanColor.gray => ColorFiltered(
+            colorFilter: const ColorFilter.matrix(_grayMatrix), child: child),
+        ScanColor.bw => ColorFiltered(
+            colorFilter: const ColorFilter.matrix(_bwMatrix), child: child),
+      };
 
   void _rotate(int i) => setState(() => _quarters[i] = (_quarters[i] + 1) % 4);
 
@@ -49,7 +80,7 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
     try {
       final (path, name) = await PdfTools.imagesToPdf(
         _pages,
-        enhance: widget.enhance,
+        color: _color,
         prefix: 'مسح ضوئي',
         quarters: _quarters,
       );
@@ -98,6 +129,33 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
                     style: TextStyle(color: scheme.outline),
                   ),
                 ),
+                SizedBox(
+                  height: 46,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    children: [
+                      for (final c in ScanColor.values)
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(end: 6),
+                          child: ChoiceChip(
+                            avatar: Icon(switch (c) {
+                              ScanColor.original => Icons.palette,
+                              ScanColor.enhanced => Icons.auto_awesome,
+                              ScanColor.gray => Icons.filter_b_and_w,
+                              ScanColor.bw => Icons.contrast,
+                            }, size: 18),
+                            label: Text(c.label),
+                            selected: _color == c,
+                            onSelected: (_) {
+                              setState(() => _color = c);
+                              prefs.setScanColorIndex(c.index);
+                            },
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
                 Expanded(
                   child: GridView.builder(
                     padding: const EdgeInsets.all(12),
@@ -118,7 +176,7 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
                               child: AnimatedRotation(
                                 turns: _quarters[i] / 4,
                                 duration: const Duration(milliseconds: 250),
-                                child: Image.file(File(_pages[i]), fit: BoxFit.contain),
+                                child: _preview(Image.file(File(_pages[i]), fit: BoxFit.contain)),
                               ),
                             ),
                           ),

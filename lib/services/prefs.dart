@@ -45,6 +45,7 @@ class AppPrefs extends ChangeNotifier {
   static const _kTheme = 'theme_index';
   static const _kThemeMode = 'theme_mode'; // 0 تلقائي، 1 فاتح، 2 داكن
   static const _kOnboarded = 'onboarded';
+  static const _kScanColor = 'scan_color';
 
   static Future<AppPrefs> load() async =>
       AppPrefs._(await SharedPreferences.getInstance());
@@ -64,6 +65,10 @@ class AppPrefs extends ChangeNotifier {
     await _sp.setInt(_kThemeMode, i);
     notifyListeners();
   }
+
+  /// آخر نوع ألوان اختاره المستخدم للمسح (افتراضيًا: ألوان أصلية)
+  int get scanColorIndex => _sp.getInt(_kScanColor) ?? 0;
+  Future<void> setScanColorIndex(int i) => _sp.setInt(_kScanColor, i);
 
   bool get onboarded => _sp.getBool(_kOnboarded) ?? false;
   Future<void> setOnboarded() async {
