@@ -50,9 +50,10 @@ void main() {
     SharedPreferences.setMockInitialValues({
       'trial_welcomed': true,
       'recent_files': [
-        '{"path":"/x/1","name":"عقد إيجار.pdf","lastPage":3,"openedAt":"2026-11-29T10:00:00"}',
-        '{"path":"/x/2","name":"تقرير الأداء 2026.pdf","lastPage":12,"openedAt":"2026-11-29T09:00:00"}',
-        '{"path":"/x/3","name":"نموذج طلب إجازة.pdf","lastPage":1,"openedAt":"2026-11-28T09:00:00"}',
+        '{"path":"/x/1","name":"خطة التدريب 2027.docx","lastPage":1,"openedAt":"2026-11-29T10:00:00"}',
+        '{"path":"/x/2","name":"رواتب نوفمبر.xlsx","lastPage":1,"openedAt":"2026-11-29T09:00:00"}',
+        '{"path":"/x/3","name":"عرض الربع الرابع.pptx","lastPage":1,"openedAt":"2026-11-28T09:00:00"}',
+        '{"path":"/x/4","name":"عقد عمل موقّع.pdf","lastPage":2,"openedAt":"2026-11-28T08:00:00"}',
       ],
     });
     PackageInfo.setMockInitialValues(appName: 'قارئ PDF', packageName: 'com.qareepdf.reader', version: '1.8.0', buildNumber: '12', buildSignature: '');

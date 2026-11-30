@@ -233,7 +233,7 @@ class AboutScreen extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            'قارئ PDF',
+            'قارئ الملفات',
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.headlineSmall,
           ),
@@ -278,7 +278,7 @@ class AboutScreen extends StatelessWidget {
                   onTap: () => SharePlus.instance.share(
                     ShareParams(
                       text:
-                          'جرّب «قارئ PDF» لقراءة الملفات وتوقيعها بسهولة:\n$kStoreUrl',
+                          'جرّب «قارئ الملفات» لقراءة PDF ووورد وإكسل وباوربوينت وتوقيعها بسهولة:\n$kStoreUrl',
                     ),
                   ),
                 ),
@@ -292,7 +292,7 @@ class AboutScreen extends StatelessWidget {
                   title: const Text('تراخيص المكتبات المستخدمة'),
                   onTap: () => showLicensePage(
                     context: context,
-                    applicationName: 'قارئ PDF',
+                    applicationName: 'قارئ الملفات',
                   ),
                 ),
               ],

@@ -1,0 +1,6 @@
+Office viewer engines bundled in this app (unmodified):
+- docx-preview (Apache-2.0) https://github.com/VolodymyrBaydalka/docxjs
+- JSZip (MIT or GPLv3, used under MIT) https://stuk.github.io/jszip/
+- SheetJS Community Edition xlsx (Apache-2.0) https://sheetjs.com
+- pptx-preview (free for personal and commercial use per its npm README) https://www.npmjs.com/package/pptx-preview
+- html2canvas (MIT) https://html2canvas.hertzen.com

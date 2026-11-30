@@ -44,7 +44,7 @@ class QareeApp extends StatelessWidget {
       builder: (context, _) {
         final t = appThemes[prefs.themeIndex.clamp(0, appThemes.length - 1)];
         return MaterialApp(
-          title: 'قارئ PDF',
+          title: 'قارئ الملفات',
           debugShowCheckedModeBanner: false,
           locale: const Locale('ar'),
           supportedLocales: const [Locale('ar'), Locale('en')],

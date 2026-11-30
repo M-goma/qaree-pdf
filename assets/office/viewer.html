@@ -1,0 +1,200 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5, user-scalable=yes">
+<style>
+  :root { --accent: #1e5bb8; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #e9ebef; font-family: 'Noto Sans Arabic', 'Roboto', sans-serif; -webkit-tap-highlight-color: transparent; }
+  #msg { padding: 40px 20px; text-align: center; color: #555; direction: rtl; }
+  /* Word */
+  .docx-wrapper { background: #e9ebef !important; padding: 10px 0 !important; }
+  .docx-wrapper > section.docx { box-shadow: 0 1px 8px rgba(0,0,0,.18); margin: 0 auto 12px !important; }
+  /* Excel */
+  #sheet { overflow: auto; height: calc(100vh - 48px); background: #fff; }
+  #sheet table { border-collapse: separate; border-spacing: 0; font-size: 14px; }
+  #sheet td { border-right: 1px solid #e3e3e3; border-bottom: 1px solid #e3e3e3; padding: 7px 10px; white-space: nowrap; background: #fff; min-width: 60px; }
+  #sheet tr:first-child td { position: sticky; top: 0; background: #e6f4ea; font-weight: 700; z-index: 2; }
+  #sheet td:first-child { position: sticky; background: #fafafa; z-index: 1; }
+  #sheet.rtl td:first-child { right: 0; } #sheet.ltr td:first-child { left: 0; }
+  #sheet tr:first-child td:first-child { z-index: 3; background: #d7ede0; }
+  #sheet td.num { text-align: end; font-variant-numeric: tabular-nums; }
+  #tabs { position: fixed; bottom: 0; left: 0; right: 0; height: 48px; display: flex; gap: 6px; padding: 7px 8px; overflow-x: auto; background: #f1f3f4; border-top: 1px solid #d6d6d6; direction: rtl; }
+  .tab { flex: none; padding: 6px 14px; border-radius: 9px; background: #fff; font-size: 13px; border: none; font-family: inherit; }
+  .tab.on { background: var(--accent); color: #fff; font-weight: 700; }
+  /* PowerPoint */
+  #slides { padding: 10px 0; }
+  #slides .pptx-preview-wrapper { height: auto !important; overflow: visible !important; background: transparent !important; }
+  #slides .pptx-preview-slide-wrapper { margin: 0 auto 12px !important; box-shadow: 0 2px 10px rgba(0,0,0,.2); }
+</style>
+<script src="jszip.min.js"></script>
+<script src="docx-preview.min.js"></script>
+<script src="xlsx.full.min.js"></script>
+<script src="pptx-preview.umd.js"></script>
+<script src="html2canvas.min.js"></script>
+</head>
+<body>
+<div id="msg">جارٍ فتح الملف...</div>
+<div id="out"></div>
+<script>
+(function () {
+  const post = (o) => { try { Bridge.postMessage(JSON.stringify(o)); } catch (e) { console.log(JSON.stringify(o)); } };
+  let chunks = [];
+  let kind = null;
+  const hasArabic = (s) => /[؀-ۿ]/.test(s || '');
+
+  function bytes() {
+    const bin = atob(chunks.join('')); chunks = [];
+    const u = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    return u.buffer;
+  }
+
+  // ---------- Word ----------
+  async function renderDocx(buf) {
+    const out = document.getElementById('out');
+    await docx.renderAsync(buf, out, null, { inWrapper: true, breakPages: true, ignoreLastRenderedPageBreak: true, experimental: true });
+    fitWidth(out.querySelector('section.docx'), out);
+    return out.querySelectorAll('section.docx').length;
+  }
+
+  // ---------- Excel ----------
+  let wb = null;
+  function renderXlsx(buf) {
+    wb = XLSX.read(buf, { type: 'array', cellDates: true });
+    const out = document.getElementById('out');
+    out.innerHTML = '<div id="sheet"></div><div id="tabs"></div>';
+    const tabs = document.getElementById('tabs');
+    wb.SheetNames.forEach((n, i) => {
+      const b = document.createElement('button');
+      b.className = 'tab'; b.textContent = n; b.onclick = () => showSheet(i);
+      tabs.appendChild(b);
+    });
+    showSheet(0);
+    return wb.SheetNames.length;
+  }
+  function showSheet(i) {
+    const ws = wb.Sheets[wb.SheetNames[i]];
+    const el = document.getElementById('sheet');
+    const html = XLSX.utils.sheet_to_html(ws, { header: '', footer: '' });
+    el.innerHTML = html;
+    const views = (wb.Workbook && wb.Workbook.Views) || [];
+    const rtl = (ws['!rtl']) || (views[0] && views[0].RTL) || hasArabic(el.textContent);
+    el.className = rtl ? 'rtl' : 'ltr';
+    el.style.direction = rtl ? 'rtl' : 'ltr';
+    el.querySelectorAll('td').forEach((td) => { if (td.getAttribute('data-t') === 'n') td.classList.add('num'); });
+    document.querySelectorAll('.tab').forEach((t, k) => t.classList.toggle('on', k === i));
+    post({ type: 'part', index: i, total: wb.SheetNames.length, name: wb.SheetNames[i] });
+  }
+
+  // ---------- PowerPoint ----------
+  async function renderPptx(buf) {
+    const out = document.getElementById('out');
+    out.innerHTML = '<div id="slides"></div>';
+    const w = Math.min(window.innerWidth - 16, 1200);
+    const v = pptxPreview.init(document.getElementById('slides'), { width: w, height: Math.round(w * 9 / 16), mode: 'list' });
+    await v.preview(buf);
+    return slideEls().length;
+  }
+  function slideEls() {
+    const s = document.querySelectorAll('#slides .pptx-preview-slide-wrapper');
+    if (s.length) return Array.from(s);
+    const wrap = document.querySelector('#slides > div');
+    return wrap ? Array.from(wrap.children) : [];
+  }
+
+  // الشرائح: ننسخ الشريحة إلى أعلى الصفحة ثم نرسمها بمحرك المتصفح نفسه (foreignObject)
+  // حتى تبقى الحروف العربية متصلة
+  async function snapSlide(el) {
+    const holder = document.createElement('div');
+    holder.style.cssText = 'position:fixed;left:0;top:0;z-index:99999;background:#fff;';
+    const clone = el.cloneNode(true);
+    clone.style.margin = '0';
+    clone.style.boxShadow = 'none';
+    holder.appendChild(clone);
+    document.body.appendChild(holder);
+    const sx = window.scrollX, sy = window.scrollY;
+    window.scrollTo(0, 0);
+    try {
+      return await html2canvas(clone, {
+        scale: 2, backgroundColor: '#ffffff', logging: false, useCORS: true,
+        foreignObjectRendering: true, x: 0, y: 0, scrollX: 0, scrollY: 0,
+        width: clone.offsetWidth, height: clone.offsetHeight,
+      });
+    } finally {
+      holder.remove();
+      window.scrollTo(sx, sy);
+    }
+  }
+
+  function fitWidth(page, container) {
+    if (!page) return;
+    const w = page.offsetWidth;
+    const avail = window.innerWidth - 12;
+    if (w > avail) container.style.zoom = (avail / w).toFixed(4);
+  }
+
+  // ---------- واجهة مع التطبيق ----------
+  window.app = {
+    push(c) { chunks.push(c); },
+    async render(k) {
+      kind = k;
+      document.documentElement.style.setProperty('--accent', { docx: '#1e5bb8', xlsx: '#1d7a45', pptx: '#d24726' }[k] || '#1e5bb8');
+      const buf = bytes();
+      const msg = document.getElementById('msg');
+      try {
+        let parts = 0;
+        if (k === 'docx') parts = await renderDocx(buf);
+        else if (k === 'xlsx') parts = renderXlsx(buf);
+        else if (k === 'pptx') parts = await renderPptx(buf);
+        msg.remove();
+        post({ type: 'rendered', kind: k, parts });
+      } catch (e) {
+        msg.textContent = 'تعذّر عرض الملف. قد يكون تالفًا أو محميًا بكلمة مرور.';
+        post({ type: 'error', message: String(e && e.message || e) });
+      }
+    },
+    // تحويل ما يظهر إلى صور صفحات (لحفظه PDF)
+    async exportPages() {
+      try {
+        let targets = [];
+        const out = document.getElementById('out');
+        out.style.zoom = '';
+        if (kind === 'docx') targets = Array.from(document.querySelectorAll('section.docx'));
+        else if (kind === 'pptx') targets = slideEls();
+        else if (kind === 'xlsx') {
+          // كل ورقة كاملة كصفحة (بدون تثبيت الصف الأول أثناء الالتقاط)
+          const tabsEl = document.getElementById('tabs'); tabsEl.style.display = 'none';
+          const sheet = document.getElementById('sheet');
+          sheet.style.height = 'auto'; sheet.style.overflow = 'visible';
+          const total = wb.SheetNames.length;
+          for (let i = 0; i < total; i++) {
+            showSheet(i);
+            sheet.querySelectorAll('td').forEach((td) => (td.style.position = 'static'));
+            const c = await html2canvas(sheet.querySelector('table'), { scale: 2, backgroundColor: '#ffffff', logging: false });
+            post({ type: 'page', index: i, total, data: c.toDataURL('image/jpeg', 0.9).split(',')[1] });
+          }
+          sheet.style.height = ''; sheet.style.overflow = ''; tabsEl.style.display = '';
+          showSheet(0);
+          post({ type: 'exportDone', total });
+          return;
+        }
+        const total = targets.length;
+        for (let i = 0; i < total; i++) {
+          const c = kind === 'pptx' ? await snapSlide(targets[i])
+            : await html2canvas(targets[i], { scale: 2, backgroundColor: '#ffffff', logging: false, useCORS: true });
+          post({ type: 'page', index: i, total, data: c.toDataURL('image/jpeg', 0.9).split(',')[1] });
+        }
+        if (kind === 'docx') fitWidth(targets[0], out);
+        post({ type: 'exportDone', total });
+      } catch (e) {
+        post({ type: 'error', message: 'export: ' + String(e && e.message || e) });
+      }
+    },
+  };
+  post({ type: 'ready' });
+})();
+</script>
+</body>
+</html>

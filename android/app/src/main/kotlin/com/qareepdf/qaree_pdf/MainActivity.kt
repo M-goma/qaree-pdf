@@ -186,9 +186,17 @@ class MainActivity : FlutterActivity() {
 
         return try {
             if (uri.scheme == "file") return uri.path
-            val name = displayName(uri) ?: "document.pdf"
+            // نحافظ على امتداد الملف (pdf / docx / xlsx / pptx) حتى يُفتح بالعارض الصحيح
+            val ext = when (contentResolver.getType(uri)) {
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document" -> "docx"
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" -> "xlsx"
+                "application/vnd.openxmlformats-officedocument.presentationml.presentation" -> "pptx"
+                else -> "pdf"
+            }
+            val name = displayName(uri) ?: "document.$ext"
+            val known = listOf(".pdf", ".docx", ".xlsx", ".pptx", ".docm", ".xlsm", ".pptm")
             val safe = name.replace(Regex("[\\\\/:*?\"<>|]"), "_")
-                .let { if (it.lowercase().endsWith(".pdf")) it else "$it.pdf" }
+                .let { n -> if (known.any { n.lowercase().endsWith(it) }) n else "$n.$ext" }
             val dir = File(cacheDir, "incoming").apply { mkdirs() }
             val out = File(dir, safe)
             contentResolver.openInputStream(uri)?.use { input ->

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../main.dart';
+import '../services/doc_kind.dart';
 import '../services/local_library.dart';
 import '../services/pdf_tools.dart';
 import '../services/prefs.dart';
@@ -13,6 +14,7 @@ import '../services/update_service.dart';
 import '../ui/app_theme.dart';
 import '../ui/motion.dart';
 import 'merge_screen.dart';
+import 'office_viewer_screen.dart';
 import 'pro_screen.dart';
 import 'scan_review_screen.dart';
 import 'settings_screen.dart';
@@ -28,6 +30,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   /// قناة تستقبل الملفات المفتوحة من تطبيقات أخرى ("فتح باستخدام")
   static const _channel = MethodChannel('qaree/intent');
+  DocKind? _filter;
 
   @override
   void initState() {
@@ -247,7 +250,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _pickFile() async {
     final res = await FilePicker.pickFile(
       type: FileType.custom,
-      allowedExtensions: ['pdf'],
+      allowedExtensions: DocKind.pickerExtensions,
     );
     final path = res?.path;
     if (path == null) return;
@@ -270,12 +273,21 @@ class _HomeScreenState extends State<HomeScreen> {
       prefs.removeRecent(path);
       return;
     }
+    final n = name ?? path.split(Platform.pathSeparator).last;
+    final kind = DocKind.of(n);
+    if (kind == DocKind.legacy || kind == DocKind.unknown) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(kind == DocKind.legacy
+            ? 'هذه صيغة قديمة (.doc / .xls / .ppt) غير مدعومة بعد. احفظها بالصيغة الحديثة ثم افتحها.'
+            : 'نوع الملف غير مدعوم'),
+      ));
+      return;
+    }
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => ViewerScreen(
-          path: path,
-          name: name ?? path.split(Platform.pathSeparator).last,
-        ),
+        builder: (_) => kind == DocKind.pdf
+            ? ViewerScreen(path: path, name: n)
+            : OfficeViewerScreen(path: path, name: n),
       ),
     );
   }
@@ -286,10 +298,13 @@ class _HomeScreenState extends State<HomeScreen> {
     return ListenableBuilder(
       listenable: prefs,
       builder: (context, _) {
-        final recent = prefs.recentFiles;
+        final all = prefs.recentFiles;
+        final recent = _filter == null
+            ? all
+            : all.where((f) => DocKind.of(f.name) == _filter).toList();
         return Scaffold(
           appBar: AppBar(
-            title: const Text('قارئ PDF'),
+            title: const Text('قارئ الملفات'),
             actions: [
               IconButton(
                 tooltip: prefs.isPurchased
@@ -342,7 +357,34 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
               const SizedBox(height: 8),
-              if (recent.isEmpty)
+              if (all.isNotEmpty)
+                SizedBox(
+                  height: 40,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    children: [
+                      for (final k in [null, DocKind.pdf, DocKind.docx, DocKind.xlsx, DocKind.pptx])
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(end: 6),
+                          child: ChoiceChip(
+                            label: Text(k == null ? 'الكل' : k.label),
+                            selected: _filter == k,
+                            selectedColor: (k?.color ?? scheme.primary).withValues(alpha: .18),
+                            avatar: k == null ? null : Icon(k.icon, size: 16, color: k.color),
+                            onSelected: (_) => setState(() => _filter = k),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              const SizedBox(height: 4),
+              if (recent.isEmpty && _filter != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 40),
+                  child: Text('لا توجد ملفات ${_filter!.label} حديثة',
+                      textAlign: TextAlign.center, style: TextStyle(color: scheme.outline)),
+                ),
+              if (all.isEmpty)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 64),
                   child: Column(
@@ -383,7 +425,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       const Text('لا توجد ملفات بعد'),
                       const SizedBox(height: 4),
                       Text(
-                        'اضغط "فتح ملف" لبدء القراءة',
+                        'افتح PDF أو وورد أو إكسل أو باوربوينت',
                         style: TextStyle(color: scheme.outline),
                       ),
                     ],
@@ -419,7 +461,7 @@ class _RecentTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final kind = DocKind.of(file.name);
     return Tilt3D(
       maxAngle: 0.08,
       onTap: () => onOpen(file.path, name: file.name),
@@ -429,10 +471,15 @@ class _RecentTile extends StatelessWidget {
             width: 42,
             height: 42,
             decoration: BoxDecoration(
-              color: scheme.primary.withValues(alpha: .12),
+              color: kind.color,
               borderRadius: BorderRadius.circular(12),
             ),
-            child: Icon(Icons.picture_as_pdf, color: scheme.primary),
+            alignment: Alignment.center,
+            child: Text(kind.badge,
+                style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w800,
+                    fontSize: kind.badge.length > 1 ? 11 : 16)),
           ),
           title: Text(
             file.name,
@@ -440,7 +487,9 @@ class _RecentTile extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontWeight: FontWeight.w600),
           ),
-          subtitle: Text('توقفت عند صفحة ${file.lastPage}'),
+          subtitle: Text(kind == DocKind.pdf
+              ? 'PDF • توقفت عند صفحة ${file.lastPage}'
+              : kind.label),
           trailing: IconButton(
             tooltip: 'إزالة من القائمة',
             icon: const Icon(Icons.close),
