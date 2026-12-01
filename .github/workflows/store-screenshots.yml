@@ -1,0 +1,107 @@
+name: store-screenshots
+# لقطات متجر حقيقية من التطبيق على محاكي أندرويد، ثم (عند الطلب فقط) رفعها لصفحة المتجر.
+# - التشغيل اليدوي (Run workflow) بدون upload: يلتقط الصور ويحفظها كـ Artifact للمراجعة،
+#   وينسخها أيضًا إلى الفرع store-screenshots-output.
+# - التشغيل اليدوي مع upload=true: يرفع الصور التي راجعتها من الفرع store-screenshots-output
+#   إلى صفحة المتجر (لقطات الهاتف + الصورة المميزة + الأيقونة). لا يُنشئ أي إصدار.
+on:
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: "true = ارفع الصور المراجَعة إلى صفحة المتجر (ar)"
+        type: choice
+        options: ["false", "true"]
+        default: "false"
+  push:
+    branches: [store-screenshots] # التقاط فقط (للمراجعة)، لا يرفع أبدًا
+
+permissions:
+  contents: write
+
+jobs:
+  capture:
+    if: github.event_name == 'push' || inputs.upload != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+
+      - name: Capture screenshots on Android emulator (API 34, Arabic)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none
+          script: |
+            adb shell wm size 1080x1920
+            adb shell wm density 420
+            adb shell settings put system system_locales ar-EG
+            adb shell settings put global sysui_demo_allowed 1
+            adb shell am broadcast -a com.android.systemui.demo -e command enter
+            adb shell am broadcast -a com.android.systemui.demo -e command clock -e hhmm 1000
+            adb shell am broadcast -a com.android.systemui.demo -e command notifications -e visible false
+            flutter drive --no-pub --driver=test_driver/integration_test.dart --target=integration_test/store_screenshots_test.dart -d emulator-5554
+
+      - name: Finish images (1080x1920 + feature graphic 1024x500 + icon)
+        run: |
+          pip install --quiet pillow
+          python tools/store_images.py build/screenshots/raw build/screenshots/play
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: store-screenshots
+          path: build/screenshots/play
+
+      - name: Save a copy for review on branch store-screenshots-output
+        run: |
+          mkdir -p /tmp/out && cp build/screenshots/play/* /tmp/out/
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git checkout --orphan store-screenshots-output
+          git rm -rq --cached . && git clean -fdq
+          cp /tmp/out/* .
+          git add *.png
+          git commit -qm "Store screenshots from run ${{ github.run_id }}"
+          git push -qf origin store-screenshots-output
+
+  upload:
+    if: github.event_name == 'workflow_dispatch' && inputs.upload == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: repo
+      - uses: actions/checkout@v4
+        with:
+          ref: store-screenshots-output
+          path: images
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --quiet google-api-python-client google-auth
+      - name: Upload listing images (no releases)
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          LISTING_LANG: ar
+        run: python repo/tools/play_listing_images.py images

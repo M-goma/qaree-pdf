@@ -52,6 +52,10 @@ dependencies:
   webview_flutter_android: ^4.14.1
   printing: ^5.15.1
 dev_dependencies:
+  integration_test:
+    sdk: flutter
+  flutter_driver:
+    sdk: flutter
   flutter_test:
     sdk: flutter
 
@@ -77,6 +81,7 @@ flutter:
     - assets/icon.png
     - assets/fonts/OFL.txt
     - assets/office/
+    - assets/sample/
   fonts:
     - family: NotoSansArabic
       fonts:
