@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../ui/motion.dart';
+import '../platform/env.dart';
 
 class _Slide {
   const _Slide(this.icon, this.title, this.body, this.color);
@@ -12,7 +13,28 @@ class _Slide {
   final Color color;
 }
 
-const _slides = [
+final List<_Slide> _slides = isComputer
+    ? const [
+        _Slide(
+          Icons.folder_copy,
+          'كل ملفاتك في مكان واحد',
+          'PDF ووورد وإكسل وباوربوينت في برنامج واحد. اسحب أي ملف وأفلته لفتحه، بلا إعلانات.',
+          Color(0xFFC62828),
+        ),
+        _Slide(
+          Icons.draw,
+          'وقّع وعدّل بالماوس',
+          'وقّع العقود، واملأ النماذج، وعدّل الكلام المكتوب في الملف نفسه.',
+          Color(0xFF1565C0),
+        ),
+        _Slide(
+          Icons.merge_type,
+          'حوّل وادمج',
+          'حوّل الصور وملفات أوفيس إلى PDF، وادمج الملفات ورتّب صفحاتها.',
+          Color(0xFF2E7D32),
+        ),
+      ]
+    : const [
   _Slide(
     Icons.folder_copy,
     'كل ملفاتك في مكان واحد',

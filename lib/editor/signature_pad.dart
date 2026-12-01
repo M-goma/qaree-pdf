@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
+import '../platform/env.dart';
 
 /// شاشة رسم التوقيع بالإصبع. تعيد صورة PNG بخلفية شفافة ومقصوصة حول التوقيع.
 class SignaturePadScreen extends StatefulWidget {
@@ -136,10 +137,10 @@ class _SignaturePadScreenState extends State<SignaturePadScreen> {
                         size: _size,
                         painter: _PadPainter(_strokes, _color, _stroke),
                         child: _strokes.isEmpty
-                            ? const Center(
+                            ? Center(
                                 child: Text(
-                                  'وقّع هنا بإصبعك',
-                                  style: TextStyle(
+                                  isComputer ? 'وقّع هنا بالماوس (اضغط واسحب)' : 'وقّع هنا بإصبعك',
+                                  style: const TextStyle(
                                     color: Colors.grey,
                                     fontSize: 18,
                                   ),

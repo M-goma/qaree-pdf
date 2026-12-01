@@ -50,14 +50,19 @@ class _HomeScreenState extends State<HomeScreen> {
     await showTour(context, [
       TourStep(key: _kSign, icon: Icons.draw, title: 'وقّع أي مستند',
           body: 'اختر ملف PDF وسيفتح التوقيع مباشرة. ارسم توقيعك مرة واحدة واستخدمه دائمًا.'),
-      TourStep(key: _kScan, icon: Icons.document_scanner, title: 'امسح ورقة بالكاميرا',
-          body: 'صوّر أي ورقة فتتحول لملف PDF واضح بالألوان، وراجع الصفحات قبل الحفظ.'),
+      isComputer
+          ? TourStep(key: _kScan, icon: Icons.add_photo_alternate, title: 'صور إلى PDF',
+              body: 'اختر صور الأوراق (من الموبايل أو الماسح الضوئي) فتتحول لملف PDF واضح بالألوان.')
+          : TourStep(key: _kScan, icon: Icons.document_scanner, title: 'امسح ورقة بالكاميرا',
+              body: 'صوّر أي ورقة فتتحول لملف PDF واضح بالألوان، وراجع الصفحات قبل الحفظ.'),
       TourStep(key: _kMerge, icon: Icons.merge_type, title: 'ادمج عدة ملفات',
           body: 'اجمع أكثر من ملف PDF في ملف واحد، ورتّبها بالسحب.'),
       TourStep(key: _kConvert, icon: Icons.transform, title: 'حوّل إلى PDF',
           body: 'من صور المعرض، أو من ملفات وورد وإكسل وباوربوينت بنفس شكلها.'),
       TourStep(key: _kOpen, icon: Icons.folder_open, radius: 22, title: 'افتح أي ملف',
-          body: 'PDF أو وورد أو إكسل أو باوربوينت. ومن واتساب مباشرة: اضغط على الملف، ثم «فتح باستخدام»، ثم «قارئ الملفات».'),
+          body: isComputer
+              ? 'PDF أو وورد أو إكسل أو باوربوينت. أو اسحب الملف من أي مجلد وأفلته في النافذة. اختصار: Ctrl+O.'
+              : 'PDF أو وورد أو إكسل أو باوربوينت. ومن واتساب مباشرة: اضغط على الملف، ثم «فتح باستخدام»، ثم «قارئ الملفات».'),
       TourStep(key: _kSettings, icon: Icons.settings, radius: 28, title: 'الإعدادات',
           body: '14 ثيمًا بألوان مختلفة، والوضع الداكن، والتواصل مع المطوّر، وإعادة هذه الجولة.'),
     ]);

@@ -44,7 +44,9 @@ class _ViewerScreenState extends State<ViewerScreen> {
     if (!mounted) return;
     await showTour(context, [
       TourStep(key: _kBar, icon: Icons.handyman, radius: 14, padding: 2, title: 'كل أدوات الملف هنا',
-          body: 'وقّع، عدّل الكلام، ابحث، رتّب الصفحات، أو أرسل الملف على واتساب.'),
+          body: isComputer
+              ? 'وقّع، عدّل الكلام، ابحث، رتّب الصفحات، اطبع، أو احفظ نسخة من الملف.'
+              : 'وقّع، عدّل الكلام، ابحث، رتّب الصفحات، أو أرسل الملف على واتساب.'),
       TourStep(key: _kMenu, icon: Icons.more_vert, radius: 26, title: 'المزيد',
           body: 'الانتقال لصفحة معيّنة، والعلامات المرجعية، والطباعة، ومعلومات الملف.'),
     ]);
@@ -153,7 +155,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
 
   Future<void> _openPages() async {
     if (!requirePro(context)) return;
-    final result = await Navigator.of(context).push<(String, String)>(
+    final result = await Navigator.of(context, rootNavigator: isComputer).push<(String, String)>(
       MaterialPageRoute(
         builder: (_) => PagesScreen(path: widget.path, name: widget.name),
       ),
@@ -168,7 +170,8 @@ class _ViewerScreenState extends State<ViewerScreen> {
   }
 
   Future<void> _openEditor({bool signature = false}) async {
-    final result = await Navigator.of(context).push<(String, String)>(
+    // على الكمبيوتر: التعديل يأخذ النافذة كلها حتى تكون الصفحة كبيرة وواضحة
+    final result = await Navigator.of(context, rootNavigator: isComputer).push<(String, String)>(
       MaterialPageRoute(
         builder: (_) => EditorScreen(
           path: widget.path,

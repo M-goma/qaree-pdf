@@ -7,6 +7,7 @@ import '../main.dart';
 import '../services/local_library.dart';
 import '../services/pdf_tools.dart';
 import '../platform/pdf_source.dart';
+import '../platform/env.dart';
 
 class _Item {
   _Item(this.index);
@@ -197,7 +198,9 @@ class _PagesScreenState extends State<PagesScreen> {
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
                       child: Text(
-                        'اسحب ☰ لتغيير الترتيب • المس الصفحة لتحديدها',
+                        isComputer
+                            ? 'اسحب ☰ لتغيير الترتيب • اضغط على الصفحة لتحديدها'
+                            : 'اسحب ☰ لتغيير الترتيب • المس الصفحة لتحديدها',
                         style: TextStyle(
                           color: Theme.of(context).colorScheme.outline,
                         ),

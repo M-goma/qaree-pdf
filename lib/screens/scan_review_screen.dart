@@ -6,6 +6,7 @@ import '../platform/fs.dart';
 import '../platform/pdf_source.dart';
 import '../services/pdf_tools.dart';
 import '../ui/tour.dart';
+import '../platform/env.dart';
 
 /// مراجعة صفحات المسح قبل الحفظ: تدوير، حذف، إضافة صفحة
 class ScanReviewScreen extends StatefulWidget {
@@ -36,7 +37,9 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
         TourStep(key: _kRotate, icon: Icons.rotate_right, radius: 26, title: 'الصفحة مقلوبة؟',
             body: 'اضغط هنا لتدوير كل الصفحات، أو زر التدوير تحت أي صفحة لتدويرها وحدها.'),
         TourStep(key: _kSave, icon: Icons.picture_as_pdf, radius: 16, title: 'احفظ الملف',
-            body: 'عند الانتهاء اضغط «حفظ PDF»، ثم أرسله على واتساب أو اطبعه مباشرة.'),
+            body: isComputer
+                ? 'عند الانتهاء اضغط «حفظ PDF»، ثم احفظ نسخة أو اطبعه مباشرة.'
+                : 'عند الانتهاء اضغط «حفظ PDF»، ثم أرسله على واتساب أو اطبعه مباشرة.'),
       ]);
       await prefs.markTip('tour_scan');
     });
@@ -128,7 +131,7 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
-        title: Text('مراجعة المسح (${_pages.length})'),
+        title: Text('${isComputer ? 'مراجعة الصفحات' : 'مراجعة المسح'} (${_pages.length})'),
         actions: [
           IconButton(
             key: _kRotate,

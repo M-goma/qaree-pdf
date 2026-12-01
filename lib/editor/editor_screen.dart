@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart' show PointerScrollEvent;
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pdfrx/pdfrx.dart';
 
@@ -42,6 +44,8 @@ class _EditorScreenState extends State<EditorScreen> {
   PdfDocument? _doc;
   String? _error;
   late int _page = widget.initialPage;
+  bool _wide = false; // كمبيوتر/شاشة عريضة: لوحة أدوات جانبية
+  final _focus = FocusNode();
   final Map<int, List<Annot>> _annots = {};
   final Map<int, ui.Image> _pageImages = {};
 
@@ -101,6 +105,7 @@ class _EditorScreenState extends State<EditorScreen> {
 
   @override
   void dispose() {
+    _focus.dispose();
     for (final i in _pageImages.values) {
       i.dispose();
     }
@@ -218,8 +223,10 @@ class _EditorScreenState extends State<EditorScreen> {
     if (!mounted) return;
     if (pick == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('لم أجد كلامًا هنا. اسحب بإصبعك حول الكلام لتحديده.'),
+        SnackBar(
+          content: Text(isComputer
+              ? 'لم أجد كلامًا هنا. اضغط واسحب بالماوس حول الكلام لتحديده.'
+              : 'لم أجد كلامًا هنا. اسحب بإصبعك حول الكلام لتحديده.'),
         ),
       );
       return;
@@ -496,7 +503,8 @@ class _EditorScreenState extends State<EditorScreen> {
   String? _tipText;
 
   void _tip(String id, String text) {
-    if (prefs.tipShown(id)) return;
+    // على الكمبيوتر الشرح ظاهر دائمًا في اللوحة الجانبية بدل النوافذ المنبثقة
+    if (_wide || prefs.tipShown(id)) return;
     setState(() {
       _tipId = id;
       _tipText = text;
@@ -512,14 +520,27 @@ class _EditorScreenState extends State<EditorScreen> {
     });
   }
 
+  /// شرح كل أداة بالماوس (الكمبيوتر)
+  static const _mouseTips = {
+    _Tool.text: 'اضغط على أي مكان في الصفحة (مثل خانات النماذج) واكتب مباشرة.',
+    _Tool.pen: 'اضغط واسحب بالماوس للرسم على الصفحة. اختر اللون من الأسفل.',
+    _Tool.eraser: 'اضغط على أي خط أو نص أو توقيع لحذفه. للتراجع: Ctrl+Z.',
+    _Tool.highlight: 'اضغط واسحب بالماوس فوق الكلام لتظليله.',
+    _Tool.replace: 'اضغط على كلمة لتغييرها، أو اضغط واسحب حول سطر كامل، ثم اكتب النص الجديد.',
+    _Tool.move: 'اضغط على أي نص أو توقيع لتحديده، ثم اسحبه لمكانه. للتكبير والتصغير: عجلة الماوس أو الأزرار.',
+  };
+
   static const _tips = {
     _Tool.text: 'المس أي خانة في الصفحة واكتب فيها مباشرة. تقدر تضيف تاريخ اليوم وعلامة ✓ بضغطة.',
-    _Tool.pen: 'ارسم بإصبعك على الصفحة. غيّر اللون من الدوائر بالأسفل.',
+    _Tool.pen: 'ارسم على الصفحة. غيّر اللون من الدوائر بالأسفل.',
     _Tool.eraser: 'المس أي خط أو نص أو توقيع لحذفه. ولو مسحت بالغلط اضغط ↩ تراجع.',
     _Tool.highlight: 'مرّر إصبعك على الكلام لتظليله باللون الأصفر.',
     _Tool.replace: 'المس كلمة لتغييرها، أو اسحب حول سطر كامل، ثم اكتب النص الجديد مكانه.',
     _Tool.move: 'المس أي نص أو توقيع لتحديده، ثم اسحبه لمكانه وكبّره بإصبعين.',
   };
+
+  /// النص المناسب: لمس للموبايل، ماوس للكمبيوتر
+  String _say(String touch, String mouse) => isComputer ? mouse : touch;
 
   void _select(_Tool t) {
     setState(() {
@@ -529,7 +550,7 @@ class _EditorScreenState extends State<EditorScreen> {
         _color = const Color(0xFFFFEB3B);
       }
     });
-    final tip = _tips[t];
+    final tip = isComputer ? _mouseTips[t] : _tips[t];
     if (tip != null) _tip('editor_${t.name}', tip);
   }
 
@@ -585,8 +606,10 @@ class _EditorScreenState extends State<EditorScreen> {
       _selected = a;
       _tool = _Tool.move;
     });
-    _tip('editor_signature',
-        'اسحب التوقيع لمكانه، وكبّره بإصبعين. اضغط «حفظ» أعلى الشاشة عند الانتهاء.');
+    _tip('editor_signature', _say(
+        'اسحب التوقيع لمكانه، وكبّره بإصبعين. اضغط «حفظ» أعلى الشاشة عند الانتهاء.',
+        'اسحب التوقيع بالماوس لمكانه، وكبّره بعجلة الماوس أو زري + و −. ثم اضغط «حفظ».'));
+    if (_wide) _focus.requestFocus();
   }
 
   void _deleteSelected() {
@@ -681,11 +704,222 @@ class _EditorScreenState extends State<EditorScreen> {
     return r ?? false;
   }
 
+  // ---------- الكمبيوتر: لوحة أدوات جانبية واضحة ----------
+  Widget _desktopBody(PdfDocument doc) {
+    final scheme = Theme.of(context).colorScheme;
+    return Row(children: [
+      SizedBox(width: 290, child: _sidePanel(doc)),
+      VerticalDivider(width: 1, color: scheme.outlineVariant),
+      Expanded(
+        child: Column(children: [
+          Expanded(
+            child: Listener(
+              // عجلة الماوس: تكبير/تصغير العنصر المحدد، أو التنقل بين الصفحات
+              onPointerSignal: (e) {
+                if (e is! PointerScrollEvent) return;
+                final s = _selected;
+                if (s != null) {
+                  _remember();
+                  setState(() => s.scaleBy(e.scrollDelta.dy < 0 ? 1.08 : 0.93));
+                } else if (e.scrollDelta.dy > 0 && _page < doc.pages.length - 1) {
+                  _goPage(_page + 1);
+                } else if (e.scrollDelta.dy < 0 && _page > 0) {
+                  _goPage(_page - 1);
+                }
+              },
+              child: MouseRegion(cursor: _cursor, child: _buildPage(doc)),
+            ),
+          ),
+          _pageNav(doc),
+        ]),
+      ),
+    ]);
+  }
+
+  MouseCursor get _cursor => switch (_tool) {
+        _Tool.pen || _Tool.highlight => SystemMouseCursors.precise,
+        _Tool.text => SystemMouseCursors.text,
+        _Tool.replace => SystemMouseCursors.cell,
+        _Tool.eraser => SystemMouseCursors.click,
+        _Tool.move => _selected != null ? SystemMouseCursors.move : SystemMouseCursors.basic,
+      };
+
+  void _goPage(int p) => setState(() {
+        _page = p;
+        _selected = null;
+      });
+
+  Widget _pageNav(PdfDocument doc) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      height: 48,
+      color: scheme.surface,
+      child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        IconButton(
+          tooltip: 'الصفحة السابقة (Page Up)',
+          icon: const Icon(Icons.chevron_right),
+          onPressed: _page > 0 ? () => _goPage(_page - 1) : null,
+        ),
+        Text('صفحة ${_page + 1} من ${doc.pages.length}', style: const TextStyle(fontWeight: FontWeight.w700)),
+        IconButton(
+          tooltip: 'الصفحة التالية (Page Down)',
+          icon: const Icon(Icons.chevron_left),
+          onPressed: _page < doc.pages.length - 1 ? () => _goPage(_page + 1) : null,
+        ),
+      ]),
+    );
+  }
+
+  Widget _sidePanel(PdfDocument doc) {
+    final scheme = Theme.of(context).colorScheme;
+    Widget head(String t) => Padding(
+          padding: const EdgeInsets.fromLTRB(4, 14, 4, 6),
+          child: Text(t, style: TextStyle(color: scheme.primary, fontWeight: FontWeight.w800, fontSize: 13)),
+        );
+    Widget tool(IconData icon, String label, VoidCallback onTap, {bool active = false, String? keys}) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: Material(
+            color: active ? scheme.primaryContainer : Colors.transparent,
+            borderRadius: BorderRadius.circular(12),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                child: Row(children: [
+                  Icon(icon, size: 20, color: active ? scheme.primary : scheme.onSurfaceVariant),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(label,
+                        style: TextStyle(fontWeight: active ? FontWeight.w800 : FontWeight.w600)),
+                  ),
+                  if (keys != null)
+                    Text(keys, textDirection: TextDirection.ltr,
+                        style: TextStyle(fontSize: 11, color: scheme.outline)),
+                ]),
+              ),
+            ),
+          ),
+        );
+    final s = _selected;
+    final hint = s != null
+        ? 'اسحب العنصر المحدد لمكانه. كبّره أو صغّره بعجلة الماوس أو بالأزرار. Delete للحذف.'
+        : _mouseTips[_tool]!;
+    return Container(
+      color: scheme.surface,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+        children: [
+          head('أدوات التعديل'),
+          tool(Icons.draw, 'إضافة توقيع', _addSignature),
+          tool(Icons.text_fields, 'كتابة نص', () => _select(_Tool.text), active: _tool == _Tool.text),
+          tool(Icons.find_replace, 'استبدال كلام موجود', () => _select(_Tool.replace), active: _tool == _Tool.replace),
+          tool(Icons.border_color, 'تظليل', () => _select(_Tool.highlight), active: _tool == _Tool.highlight),
+          tool(Icons.edit, 'رسم حر', () => _select(_Tool.pen), active: _tool == _Tool.pen),
+          tool(Icons.open_with, 'تحديد وتحريك', () => _select(_Tool.move), active: _tool == _Tool.move),
+          tool(Icons.auto_fix_normal, 'ممحاة', () => _select(_Tool.eraser), active: _tool == _Tool.eraser),
+          const SizedBox(height: 8),
+          // شرح الأداة الحالية بالماوس (ظاهر دائمًا بدل النوافذ المنبثقة)
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: scheme.secondaryContainer.withValues(alpha: .6),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Icon(Icons.mouse_outlined, size: 18, color: scheme.onSecondaryContainer),
+              const SizedBox(width: 8),
+              Expanded(child: Text(hint, style: TextStyle(height: 1.6, fontSize: 13, color: scheme.onSecondaryContainer))),
+            ]),
+          ),
+          if (s != null) ...[
+            head('العنصر المحدد'),
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              OutlinedButton.icon(
+                onPressed: () {
+                  _remember();
+                  setState(() => s.scaleBy(0.85));
+                },
+                icon: const Icon(Icons.zoom_out, size: 18),
+                label: const Text('تصغير'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () {
+                  _remember();
+                  setState(() => s.scaleBy(1.18));
+                },
+                icon: const Icon(Icons.zoom_in, size: 18),
+                label: const Text('تكبير'),
+              ),
+              if (s is ReplaceAnnot || s is TextAnnot)
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    if (s is ReplaceAnnot) {
+                      await _editReplace(s);
+                      return;
+                    }
+                    if (s is TextAnnot) {
+                      final t = await _askText(s.text);
+                      if (t != null && t.isNotEmpty) {
+                        _remember();
+                        setState(() => s.text = t);
+                      }
+                    }
+                  },
+                  icon: const Icon(Icons.edit, size: 18),
+                  label: const Text('تعديل النص'),
+                ),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFFD32F2F)),
+                onPressed: _deleteSelected,
+                icon: const Icon(Icons.delete_outline, size: 18),
+                label: const Text('حذف'),
+              ),
+            ]),
+          ],
+          head('اللون'),
+          Wrap(spacing: 8, children: [
+            for (final c in _colors)
+              InkWell(
+                customBorder: const CircleBorder(),
+                onTap: () {
+                  final sel = _selected;
+                  if (sel is TextAnnot && sel.color != c) _remember();
+                  setState(() {
+                    _color = c;
+                    if (sel is TextAnnot) sel.color = c;
+                  });
+                },
+                child: Container(
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(
+                    color: c,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: _color == c ? scheme.primary : scheme.outlineVariant,
+                      width: _color == c ? 3 : 1,
+                    ),
+                  ),
+                ),
+              ),
+          ]),
+          head('الصفحة'),
+          tool(Icons.delete_sweep_outlined, 'مسح كل تعديلات الصفحة', _clearPage),
+          const SizedBox(height: 10),
+          Text('اختصارات: Ctrl+Z تراجع • Ctrl+Y إعادة • Ctrl+S حفظ • Delete حذف المحدد • Esc إلغاء التحديد',
+              style: TextStyle(fontSize: 11, color: scheme.outline, height: 1.7)),
+        ],
+      ),
+    );
+  }
+
   // ---------- الواجهة ----------
   @override
   Widget build(BuildContext context) {
     final doc = _doc;
-    return PopScope(
+    _wide = MediaQuery.sizeOf(context).width >= 900;
+    final page = PopScope(
       canPop: !_hasEdits || _saving,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
@@ -697,15 +931,15 @@ class _EditorScreenState extends State<EditorScreen> {
       child: Scaffold(
         backgroundColor: Colors.grey.shade300,
         appBar: AppBar(
-          title: const Text('تعديل'),
+          title: Text(_wide ? 'تعديل: ${widget.name}' : 'تعديل', maxLines: 1, overflow: TextOverflow.ellipsis),
           actions: [
             IconButton(
-              tooltip: 'تراجع خطوة',
+              tooltip: isComputer ? 'تراجع (Ctrl+Z)' : 'تراجع خطوة',
               icon: const Icon(Icons.undo),
               onPressed: _undoStack.isEmpty ? null : _undo,
             ),
             IconButton(
-              tooltip: 'إعادة',
+              tooltip: isComputer ? 'إعادة (Ctrl+Y)' : 'إعادة',
               icon: const Icon(Icons.redo),
               onPressed: _redoStack.isEmpty ? null : _redo,
             ),
@@ -750,6 +984,8 @@ class _EditorScreenState extends State<EditorScreen> {
                   ],
                 ),
               )
+            : _wide
+            ? _desktopBody(doc)
             : Column(
                 children: [
                   Expanded(
@@ -807,7 +1043,8 @@ class _EditorScreenState extends State<EditorScreen> {
                                 : _tool == _Tool.text
                                 ? _hintBar(
                                     Icons.text_fields,
-                                    'المس المكان الذي تريد الكتابة فيه (مثل خانات النماذج)',
+                                    _say('المس المكان الذي تريد الكتابة فيه (مثل خانات النماذج)',
+                                        'اضغط على المكان الذي تريد الكتابة فيه (مثل خانات النماذج)'),
                                   )
                                 : _replaceBar(),
                           ),
@@ -818,6 +1055,36 @@ class _EditorScreenState extends State<EditorScreen> {
                 ],
               ),
       ),
+    );
+    if (!_wide) return page;
+    // اختصارات لوحة المفاتيح على الكمبيوتر
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.keyZ, control: true): () {
+          if (_undoStack.isNotEmpty) _undo();
+        },
+        const SingleActivator(LogicalKeyboardKey.keyY, control: true): () {
+          if (_redoStack.isNotEmpty) _redo();
+        },
+        const SingleActivator(LogicalKeyboardKey.keyZ, control: true, shift: true): () {
+          if (_redoStack.isNotEmpty) _redo();
+        },
+        const SingleActivator(LogicalKeyboardKey.keyS, control: true): () {
+          if (!_saving && _doc != null) _save();
+        },
+        const SingleActivator(LogicalKeyboardKey.delete): () {
+          if (_selected != null) _deleteSelected();
+        },
+        const SingleActivator(LogicalKeyboardKey.escape): () => setState(() => _selected = null),
+        const SingleActivator(LogicalKeyboardKey.pageDown): () {
+          final d = _doc;
+          if (d != null && _page < d.pages.length - 1) _goPage(_page + 1);
+        },
+        const SingleActivator(LogicalKeyboardKey.pageUp): () {
+          if (_page > 0) _goPage(_page - 1);
+        },
+      },
+      child: Focus(focusNode: _focus, autofocus: true, child: page),
     );
   }
 
@@ -891,13 +1158,14 @@ class _EditorScreenState extends State<EditorScreen> {
   Widget _replaceBar() {
     return Material(
       color: Theme.of(context).colorScheme.secondaryContainer,
-      child: const Padding(
-        padding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         child: Row(
           children: [
-            Icon(Icons.find_replace, size: 20),
-            SizedBox(width: 8),
-            Expanded(child: Text('المس كلمة لتغييرها، أو اسحب حول سطر كامل')),
+            const Icon(Icons.find_replace, size: 20),
+            const SizedBox(width: 8),
+            Expanded(child: Text(_say('المس كلمة لتغييرها، أو اسحب حول سطر كامل',
+                'اضغط على كلمة لتغييرها، أو اضغط واسحب حول سطر كامل'))),
           ],
         ),
       ),
@@ -913,7 +1181,7 @@ class _EditorScreenState extends State<EditorScreen> {
           children: [
             const Icon(Icons.auto_fix_normal, size: 20),
             const SizedBox(width: 8),
-            const Expanded(child: Text('المس أي خط أو نص أو توقيع لحذفه')),
+            Expanded(child: Text(_say('المس أي خط أو نص أو توقيع لحذفه', 'اضغط على أي خط أو نص أو توقيع لحذفه'))),
             TextButton.icon(
               onPressed: _list.isEmpty ? null : _clearPage,
               icon: const Icon(Icons.delete_sweep_outlined),
@@ -971,7 +1239,7 @@ class _EditorScreenState extends State<EditorScreen> {
             icon: const Icon(Icons.delete, color: Color(0xFFD32F2F)),
             onPressed: _deleteSelected,
           ),
-          const Text('اسحب للتحريك • إصبعان للتكبير'),
+          Text(_say('اسحب للتحريك • إصبعان للتكبير', 'اسحب للتحريك • عجلة الماوس للتكبير')),
         ],
       ),
     );
