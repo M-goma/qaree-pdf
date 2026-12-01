@@ -2,8 +2,10 @@ import 'package:material_ui/material_ui.dart';
 
 /// ثيم من ثيمات التطبيق
 class AppThemeOption {
-  const AppThemeOption(this.name, this.seed, this.accent);
+  const AppThemeOption(this.name, this.seed, this.accent, [this.short]);
   final String name;
+  final String? short; // اسم قصير تحت الدائرة في الإعدادات
+  String get label => short ?? name.split(' ').first;
   final Color seed;
   final Color accent; // لون التدرّج الثاني (للبطاقات المميزة)
 }
@@ -15,6 +17,16 @@ const appThemes = [
   AppThemeOption('بنفسجي ملكي', Color(0xFF6A1B9A), Color(0xFFEC407A)),
   AppThemeOption('ذهبي فاخر', Color(0xFFB8860B), Color(0xFFFFCA28)),
   AppThemeOption('رمادي أنيق', Color(0xFF455A64), Color(0xFF90A4AE)),
+  // ثيمات بُنّية
+  AppThemeOption('بني قهوة', Color(0xFF6D4C41), Color(0xFFD7A86E), 'بني قهوة'),
+  AppThemeOption('كراميل دافئ', Color(0xFF8D5524), Color(0xFFE0B07A), 'كراميل'),
+  AppThemeOption('شوكولاتة داكنة', Color(0xFF4E342E), Color(0xFFA1887F), 'شوكولاتة'),
+  // ألوان إضافية
+  AppThemeOption('تركواز منعش', Color(0xFF00897B), Color(0xFF4DD0E1), 'تركواز'),
+  AppThemeOption('برتقالي الغروب', Color(0xFFE65100), Color(0xFFFFB74D), 'برتقالي'),
+  AppThemeOption('وردي ناعم', Color(0xFFC2185B), Color(0xFFF48FB1), 'وردي'),
+  AppThemeOption('كحلي ليلي', Color(0xFF1A237E), Color(0xFF5C6BC0), 'كحلي'),
+  AppThemeOption('زيتوني', Color(0xFF558B2F), Color(0xFFC0CA33), 'زيتوني'),
 ];
 
 /// خط التطبيق: عربي واضح ومتناسق في كل الشاشات

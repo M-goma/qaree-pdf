@@ -42,12 +42,22 @@ class DeveloperCard extends StatelessWidget {
       ),
       child: Column(
         children: [
-          CircleAvatar(
-            radius: 34,
-            backgroundColor: Colors.white,
-            child: Text('G',
+          Container(
+            width: 80,
+            height: 80,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: Colors.white,
+              boxShadow: [BoxShadow(color: Colors.white.withValues(alpha: .45), spreadRadius: 4)],
+            ),
+            alignment: Alignment.center,
+            child: Text('MG',
+                textDirection: TextDirection.ltr,
                 style: TextStyle(
-                    fontSize: 30, fontWeight: FontWeight.w800, color: scheme.primary)),
+                    fontSize: 30,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 1,
+                    color: scheme.primary)),
           ),
           const SizedBox(height: 8),
           const Text('المطوّر', style: TextStyle(color: Colors.white70, fontSize: 12)),

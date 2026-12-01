@@ -23,43 +23,61 @@ class SettingsScreen extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               child: Wrap(
-                spacing: 14,
-                runSpacing: 14,
+                spacing: 4,
+                runSpacing: 12,
                 children: [
                   for (final (i, t) in appThemes.indexed)
-                    Tooltip(
-                      message: t.name,
-                      child: GestureDetector(
-                        onTap: () => prefs.setThemeIndex(i),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 300),
-                          width: 48,
-                          height: 48,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [t.seed, t.accent],
-                            ),
-                            border: Border.all(
-                              color: prefs.themeIndex == i
-                                  ? Theme.of(context).colorScheme.onSurface
-                                  : Colors.transparent,
-                              width: 3,
-                            ),
-                            boxShadow: [
-                              if (prefs.themeIndex == i)
-                                BoxShadow(
-                                  color: t.seed.withValues(alpha: .5),
-                                  blurRadius: 12,
-                                  offset: const Offset(0, 4),
+                    SizedBox(
+                      width: 76,
+                      child: Semantics(
+                        label: 'ثيم ${t.name}',
+                        selected: prefs.themeIndex == i,
+                        child: GestureDetector(
+                          onTap: () => prefs.setThemeIndex(i),
+                          child: Column(
+                            children: [
+                              AnimatedContainer(
+                                duration: const Duration(milliseconds: 300),
+                                width: 50,
+                                height: 50,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: [t.seed, t.accent],
+                                  ),
+                                  border: Border.all(
+                                    color: prefs.themeIndex == i
+                                        ? Theme.of(context).colorScheme.onSurface
+                                        : Colors.transparent,
+                                    width: 3,
+                                  ),
+                                  boxShadow: [
+                                    if (prefs.themeIndex == i)
+                                      BoxShadow(
+                                        color: t.seed.withValues(alpha: .5),
+                                        blurRadius: 12,
+                                        offset: const Offset(0, 4),
+                                      ),
+                                  ],
                                 ),
+                                child: prefs.themeIndex == i
+                                    ? const Icon(Icons.check, color: Colors.white)
+                                    : null,
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                t.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: prefs.themeIndex == i ? FontWeight.w800 : FontWeight.w500,
+                                ),
+                              ),
                             ],
                           ),
-                          child: prefs.themeIndex == i
-                              ? const Icon(Icons.check, color: Colors.white)
-                              : null,
                         ),
                       ),
                     ),
