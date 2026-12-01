@@ -291,12 +291,35 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   /// إزالة من القائمة مع إمكانية التراجع
-  void _removeRecent(RecentFile f) {
-    prefs.removeRecent(f.path);
+  /// حذف الملف من التطبيق بعد التأكيد بـ «موافق»
+  Future<void> _removeRecent(RecentFile f) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: const Icon(Icons.delete_outline, color: Color(0xFFD32F2F), size: 36),
+        title: const Text('حذف الملف؟'),
+        content: Text(
+          'سيُحذف «${f.name}» من التطبيق نهائيًا.\n'
+          'النسخة الأصلية على جهازك أو في واتساب لا تتأثر.',
+          textAlign: TextAlign.center,
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFD32F2F)),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('موافق'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    await LocalLibrary.remove(f.path);
+    if (!mounted) return;
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text('أُزيل «${f.name}» من القائمة'),
-      action: SnackBarAction(label: 'تراجع', onPressed: () => prefs.restoreRecent(f)),
+      duration: const Duration(seconds: 2),
+      content: Text('تم حذف «${f.name}»'),
     ));
   }
 
@@ -590,7 +613,7 @@ class _RecentTile extends StatelessWidget {
               PopupMenuItem(value: 'share', child: ListTile(leading: Icon(Icons.share), title: Text('مشاركة'))),
               PopupMenuItem(value: 'rename', child: ListTile(leading: Icon(Icons.edit), title: Text('إعادة تسمية'))),
               PopupMenuItem(value: 'info', child: ListTile(leading: Icon(Icons.info_outline), title: Text('معلومات الملف'))),
-              PopupMenuItem(value: 'remove', child: ListTile(leading: Icon(Icons.delete_outline, color: Color(0xFFD32F2F)), title: Text('إزالة من القائمة', style: TextStyle(color: Color(0xFFD32F2F))))),
+              PopupMenuItem(value: 'remove', child: ListTile(leading: Icon(Icons.delete_outline, color: Color(0xFFD32F2F)), title: Text('حذف', style: TextStyle(color: Color(0xFFD32F2F))))),
             ],
           ),
         ),

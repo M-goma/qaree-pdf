@@ -59,6 +59,22 @@ void main() {
     expect(find.text('مجاني بالكامل • بلا إعلانات'), findsOneWidget);
     expect(find.text('وقّع مستندًا'), findsOneWidget);
     expect(find.byTooltip('النسخة الكاملة'), findsNothing);
+    // حذف ملف: يظهر تأكيد «موافق»، و«إلغاء» يبقي الملف
+    await prefs.touchRecent('/x/test.pdf', 'تجربة الحذف.pdf', 1);
+    await _shot(tester, const HomeScreen(), '/tmp/home_delete.png');
+    await tester.tap(find.byTooltip('خيارات الملف').first);
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await tester.tap(find.text('حذف').last);
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text('موافق'), findsOneWidget);
+    expect(find.text('حذف الملف؟'), findsOneWidget);
+    await tester.tap(find.text('إلغاء'));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text('تجربة الحذف.pdf'), findsOneWidget);
     await _shot(tester, const SettingsScreen(), '/tmp/settings_trial.png');
     await tester.pump(const Duration(seconds: 2));
   });

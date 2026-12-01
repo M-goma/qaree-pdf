@@ -44,13 +44,12 @@ class LocalLibrary {
     return f.path;
   }
 
+  /// يحذف الملف من القائمة ومن مجلد التطبيق (النسخة الأصلية على الجهاز لا تتأثر)
   static Future<void> remove(String path) async {
     await prefs.removeRecent(path);
-    final dir = await _dir();
-    if (path.startsWith(dir.path)) {
-      try {
-        await File(path).delete();
-      } catch (_) {}
-    }
+    try {
+      final dir = await _dir();
+      if (path.startsWith(dir.path)) await File(path).delete();
+    } catch (_) {}
   }
 }
