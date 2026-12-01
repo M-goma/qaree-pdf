@@ -46,6 +46,7 @@ Future<void> _shot(WidgetTester tester, Widget home, String out, {int theme = 0,
 void main() {
   testWidgets('showcase screens', (tester) async {
     SharedPreferences.setMockInitialValues({
+      'tip_tour_home': true, 'tip_tour_viewer': true, 'tip_tour_scan': true,
             'recent_files': [
         '{"path":"/x/1","name":"خطة التدريب 2027.docx","lastPage":1,"openedAt":"2026-11-29T10:00:00"}',
         '{"path":"/x/2","name":"رواتب نوفمبر.xlsx","lastPage":1,"openedAt":"2026-11-29T09:00:00"}',

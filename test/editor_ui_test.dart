@@ -22,7 +22,7 @@ Future<void> _font(String family, String path) async {
 
 void main() {
   testWidgets('editor renders, draws and shows tools', (tester) async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({'tip_tour_home': true, 'tip_tour_viewer': true, 'tip_tour_scan': true});
     await tester.runAsync(() async {
       prefs = await AppPrefs.load();
       await pdfrxInitialize();

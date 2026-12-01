@@ -42,7 +42,7 @@ Future<void> _shot(WidgetTester tester, Widget home, String out) async {
 
 void main() {
   testWidgets('settings and about screens render', (tester) async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({'tip_tour_home': true, 'tip_tour_viewer': true, 'tip_tour_scan': true});
     PackageInfo.setMockInitialValues(appName: 'قارئ PDF', packageName: 'com.qareepdf.reader', version: '1.2.0', buildNumber: '5', buildSignature: '');
     await tester.runAsync(() async {
       await _font('Roboto', '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf');

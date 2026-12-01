@@ -22,7 +22,7 @@ Future<void> _font(String family, String path) async {
 void main() {
   testWidgets('14 themes and MG card', (tester) async {
     expect(appThemes.length, 14);
-    SharedPreferences.setMockInitialValues({'theme_index': 6});
+    SharedPreferences.setMockInitialValues({'theme_index': 6, 'tip_tour_home': true});
     PackageInfo.setMockInitialValues(appName: 'x', packageName: 'x', version: '2.4.0', buildNumber: '19', buildSignature: '');
     await tester.runAsync(() async {
       await _font('NotoSansArabic', 'assets/fonts/NotoSansArabic.ttf');

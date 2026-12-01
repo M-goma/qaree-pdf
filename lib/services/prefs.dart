@@ -153,6 +153,7 @@ class AppPrefs extends ChangeNotifier {
   /// تفضيل عام: هل ظهرت نصيحة أداة معيّنة من قبل؟
   bool tipShown(String id) => _sp.getBool('tip_$id') ?? false;
   Future<void> markTip(String id) => _sp.setBool('tip_$id', true);
+  Future<void> resetTip(String id) => _sp.remove('tip_$id');
 
   Future<void> clearRecent() async {
     await _sp.remove(_kRecent);

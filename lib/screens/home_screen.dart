@@ -15,6 +15,7 @@ import '../ui/app_theme.dart';
 import '../editor/editor_screen.dart';
 import '../ui/file_actions.dart';
 import '../ui/motion.dart';
+import '../ui/tour.dart';
 import 'merge_screen.dart';
 import 'office_viewer_screen.dart';
 import 'scan_review_screen.dart';
@@ -34,6 +35,39 @@ class _HomeScreenState extends State<HomeScreen> {
   DocKind? _filter;
   String _query = '';
 
+  // عناصر الجولة التعريفية
+  final _kSign = GlobalKey(), _kScan = GlobalKey(), _kMerge = GlobalKey(), _kConvert = GlobalKey();
+  final _kOpen = GlobalKey(), _kSettings = GlobalKey();
+
+  Future<void> _startTour() async {
+    await showTour(context, [
+      TourStep(key: _kSign, icon: Icons.draw, title: 'وقّع أي مستند',
+          body: 'اختر ملف PDF وسيفتح التوقيع مباشرة. ارسم توقيعك مرة واحدة واستخدمه دائمًا.'),
+      TourStep(key: _kScan, icon: Icons.document_scanner, title: 'امسح ورقة بالكاميرا',
+          body: 'صوّر أي ورقة فتتحول لملف PDF واضح بالألوان، وراجع الصفحات قبل الحفظ.'),
+      TourStep(key: _kMerge, icon: Icons.merge_type, title: 'ادمج عدة ملفات',
+          body: 'اجمع أكثر من ملف PDF في ملف واحد، ورتّبها بالسحب.'),
+      TourStep(key: _kConvert, icon: Icons.transform, title: 'حوّل إلى PDF',
+          body: 'من صور المعرض، أو من ملفات وورد وإكسل وباوربوينت بنفس شكلها.'),
+      TourStep(key: _kOpen, icon: Icons.folder_open, radius: 22, title: 'افتح أي ملف',
+          body: 'PDF أو وورد أو إكسل أو باوربوينت. ومن واتساب مباشرة: اضغط على الملف، ثم «فتح باستخدام»، ثم «قارئ الملفات».'),
+      TourStep(key: _kSettings, icon: Icons.settings, radius: 28, title: 'الإعدادات',
+          body: '14 ثيمًا بألوان مختلفة، والوضع الداكن، والتواصل مع المطوّر، وإعادة هذه الجولة.'),
+    ]);
+    await prefs.markTip('tour_home');
+  }
+
+  Future<void> _maybeTour() async {
+    if (prefs.tipShown('tour_home') || !mounted) return;
+    await Future.delayed(const Duration(milliseconds: 900)); // ننتظر انتهاء حركات الظهور
+    if (mounted && !prefs.tipShown('tour_home')) await _startTour();
+  }
+
+  Future<void> _openSettings() async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsScreen()));
+    _maybeTour(); // لو طلب المستخدم إعادة الجولة من الإعدادات
+  }
+
   @override
   void initState() {
     super.initState();
@@ -44,6 +78,7 @@ class _HomeScreenState extends State<HomeScreen> {
     });
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       UpdateService.silentCheck(ScaffoldMessenger.of(context));
+      _maybeTour();
       try {
         final path = await _channel.invokeMethod<String>('getInitialFile');
         if (path != null) _openExternal(path);
@@ -335,16 +370,15 @@ class _HomeScreenState extends State<HomeScreen> {
             title: const Text('قارئ الملفات'),
             actions: [
               IconButton(
+                key: _kSettings,
                 tooltip: 'الإعدادات',
                 icon: const Icon(Icons.settings_outlined),
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const SettingsScreen()),
-                ),
+                onPressed: _openSettings,
               ),
             ],
           ),
           floatingActionButton: FloatingActionButton.extended(
+            key: _kOpen,
             onPressed: _pickFile,
             icon: const Icon(Icons.folder_open),
             label: const Text('فتح ملف'),
@@ -378,6 +412,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               const SizedBox(height: 14),
               _TaskGrid(
+                keys: [_kSign, _kScan, _kMerge, _kConvert],
                 onSign: _signTask,
                 onScan: _scan,
                 onMerge: _merge,
@@ -567,12 +602,14 @@ class _RecentTile extends StatelessWidget {
 /// بطاقات المهام: «ماذا تريد أن تفعل؟»
 class _TaskGrid extends StatelessWidget {
   const _TaskGrid({
+    required this.keys,
     required this.onSign,
     required this.onScan,
     required this.onMerge,
     required this.onConvert,
   });
   final VoidCallback onSign, onScan, onMerge, onConvert;
+  final List<GlobalKey> keys;
 
   @override
   Widget build(BuildContext context) {
@@ -582,6 +619,7 @@ class _TaskGrid extends StatelessWidget {
           child: Tilt3D(
             onTap: onTap,
             child: Container(
+              key: keys[i - 1],
               constraints: const BoxConstraints(minHeight: 100),
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(

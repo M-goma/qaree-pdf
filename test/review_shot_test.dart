@@ -20,7 +20,7 @@ Future<void> _font(String family, String path) async {
 
 void main() {
   testWidgets('review screen color chips', (tester) async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({'tip_tour_home': true, 'tip_tour_viewer': true, 'tip_tour_scan': true});
     await tester.runAsync(() async {
       await _font('NotoSansArabic', 'assets/fonts/NotoSansArabic.ttf');
       await _font('MaterialIcons', '/opt/sdk/flutter/bin/cache/dart-sdk/bin/resources/devtools/assets/fonts/MaterialIcons-Regular.otf');

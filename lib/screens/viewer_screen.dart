@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pdfrx/pdfrx.dart';
 
 import '../ui/file_actions.dart';
+import '../ui/tour.dart';
 
 import '../editor/editor_screen.dart';
 import 'pages_screen.dart';
@@ -28,11 +29,27 @@ class _ViewerScreenState extends State<ViewerScreen> {
   int _page = 1;
   int _pageCount = 0;
   bool _searching = false;
+  final _kBar = GlobalKey(), _kMenu = GlobalKey();
+
+  /// جولة قصيرة أول مرة يُفتح فيها ملف PDF
+  Future<void> _maybeTour() async {
+    if (prefs.tipShown('tour_viewer') || widget.doneTitle != null) return;
+    await Future.delayed(const Duration(milliseconds: 700));
+    if (!mounted) return;
+    await showTour(context, [
+      TourStep(key: _kBar, icon: Icons.handyman, radius: 14, padding: 2, title: 'كل أدوات الملف هنا',
+          body: 'وقّع، عدّل الكلام، ابحث، رتّب الصفحات، أو أرسل الملف على واتساب.'),
+      TourStep(key: _kMenu, icon: Icons.more_vert, radius: 26, title: 'المزيد',
+          body: 'الانتقال لصفحة معيّنة، والعلامات المرجعية، والطباعة، ومعلومات الملف.'),
+    ]);
+    await prefs.markTip('tour_viewer');
+  }
 
   @override
   void initState() {
     super.initState();
     prefs.touchRecent(widget.path, widget.name, prefs.lastPageOf(widget.path));
+    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeTour());
     final t = widget.doneTitle;
     if (t != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -185,6 +202,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
           ),
         );
     return Material(
+      key: _kBar,
       elevation: 8,
       color: scheme.surface,
       child: SafeArea(
@@ -266,6 +284,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
           },
         ),
         PopupMenuButton<String>(
+          key: _kMenu,
           onSelected: (v) {
             if (v == 'goto') _goToPageDialog();
             if (v == 'marks') _showBookmarks();

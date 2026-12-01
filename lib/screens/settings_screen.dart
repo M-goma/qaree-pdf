@@ -153,6 +153,17 @@ class SettingsScreen extends StatelessWidget {
             ),
             const _Header('التطبيق'),
             ListTile(
+              leading: const Icon(Icons.explore_outlined),
+              title: const Text('الجولة التعريفية'),
+              subtitle: const Text('تعرّف على أدوات التطبيق خطوة بخطوة'),
+              onTap: () async {
+                for (final id in ['tour_home', 'tour_viewer', 'tour_scan']) {
+                  await prefs.resetTip(id);
+                }
+                if (context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+              },
+            ),
+            ListTile(
               leading: const Icon(Icons.system_update),
               title: const Text('البحث عن تحديث'),
               onTap: () => UpdateService.manualCheck(context),

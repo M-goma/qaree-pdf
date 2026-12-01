@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../main.dart';
 import '../services/pdf_tools.dart';
+import '../ui/tour.dart';
 
 /// مراجعة صفحات المسح قبل الحفظ: تدوير، حذف، إضافة صفحة
 class ScanReviewScreen extends StatefulWidget {
@@ -20,6 +21,26 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
   late final List<String> _pages = [...widget.images];
   late final List<int> _quarters = List.filled(widget.images.length, 0, growable: true);
   bool _saving = false;
+  final _kColors = GlobalKey(), _kSave = GlobalKey(), _kRotate = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (prefs.tipShown('tour_scan')) return;
+      await Future.delayed(const Duration(milliseconds: 600));
+      if (!mounted) return;
+      await showTour(context, [
+        TourStep(key: _kColors, icon: Icons.palette, radius: 16, title: 'اختر نوع الألوان',
+            body: 'ألوان أصلية للأختام والتوقيعات، أو محسّنة، أو رمادي، أو أبيض وأسود. التطبيق يتذكر اختيارك.'),
+        TourStep(key: _kRotate, icon: Icons.rotate_right, radius: 26, title: 'الصفحة مقلوبة؟',
+            body: 'اضغط هنا لتدوير كل الصفحات، أو ↻ تحت أي صفحة لتدويرها وحدها.'),
+        TourStep(key: _kSave, icon: Icons.picture_as_pdf, radius: 16, title: 'احفظ الملف',
+            body: 'عند الانتهاء اضغط «حفظ PDF»، ثم أرسله على واتساب أو اطبعه مباشرة.'),
+      ]);
+      await prefs.markTip('tour_scan');
+    });
+  }
   String _progressText = '';
   late ScanColor _color =
       ScanColor.values[prefs.scanColorIndex.clamp(0, ScanColor.values.length - 1)];
@@ -110,6 +131,7 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
         title: Text('مراجعة المسح (${_pages.length})'),
         actions: [
           IconButton(
+            key: _kRotate,
             tooltip: 'تدوير كل الصفحات',
             icon: const Icon(Icons.rotate_90_degrees_cw),
             onPressed: _pages.isEmpty ? null : _rotateAll,
@@ -134,6 +156,7 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
                   ),
                 ),
                 SizedBox(
+                  key: _kColors,
                   height: 46 * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.6),
                   child: ListView(
                     scrollDirection: Axis.horizontal,
@@ -225,6 +248,7 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
                         ],
                         Expanded(
                           child: FilledButton.icon(
+                            key: _kSave,
                             style: FilledButton.styleFrom(
                                 minimumSize: const Size.fromHeight(52)),
                             onPressed: _pages.isEmpty ? null : _save,

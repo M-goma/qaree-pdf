@@ -45,7 +45,7 @@ Widget _app(Widget home) => MaterialApp(
 
 void main() {
   testWidgets('cx screens', (tester) async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({'tip_tour_home': true, 'tip_tour_viewer': true, 'tip_tour_scan': true});
     await tester.runAsync(() async {
       await pdfrxInitialize();
       await _font('NotoSansArabic', 'assets/fonts/NotoSansArabic.ttf');
