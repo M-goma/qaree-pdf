@@ -55,6 +55,9 @@ add_subdirectory("runner")
 
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.
+# مكتبة الطباعة تستخدم نفس إصدار محرك PDF الذي يستخدمه العارض (pdfrx)، حتى لا يتعارض ملفان باسم pdfium.dll
+set(PDFIUM_VERSION "8125" CACHE STRING "Version of pdfium used" FORCE)
+
 include(flutter/generated_plugins.cmake)
 
 
