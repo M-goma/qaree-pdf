@@ -58,6 +58,9 @@ add_subdirectory("runner")
 # مكتبة الطباعة تستخدم نفس إصدار محرك PDF الذي يستخدمه العارض (pdfrx)، حتى لا يتعارض ملفان باسم pdfium.dll
 set(PDFIUM_VERSION "8125" CACHE STRING "Version of pdfium used" FORCE)
 
+# إضافة WebView2 (عارض أوفيس) ما زالت تستخدم coroutines القديمة في Visual Studio
+add_compile_definitions(_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS)
+
 include(flutter/generated_plugins.cmake)
 
 
