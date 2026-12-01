@@ -34,7 +34,7 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
         TourStep(key: _kColors, icon: Icons.palette, radius: 16, title: 'اختر نوع الألوان',
             body: 'ألوان أصلية للأختام والتوقيعات، أو محسّنة، أو رمادي، أو أبيض وأسود. التطبيق يتذكر اختيارك.'),
         TourStep(key: _kRotate, icon: Icons.rotate_right, radius: 26, title: 'الصفحة مقلوبة؟',
-            body: 'اضغط هنا لتدوير كل الصفحات، أو ↻ تحت أي صفحة لتدويرها وحدها.'),
+            body: 'اضغط هنا لتدوير كل الصفحات، أو زر التدوير تحت أي صفحة لتدويرها وحدها.'),
         TourStep(key: _kSave, icon: Icons.picture_as_pdf, radius: 16, title: 'احفظ الملف',
             body: 'عند الانتهاء اضغط «حفظ PDF»، ثم أرسله على واتساب أو اطبعه مباشرة.'),
       ]);
@@ -151,7 +151,7 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
                   child: Text(
-                    'الصفحة مقلوبة؟ اضغط ↻ تحتها حتى تعتدل، ثم احفظ.',
+                    'الصفحة مقلوبة؟ اضغط زر التدوير تحتها حتى تعتدل، ثم احفظ.',
                     style: TextStyle(color: scheme.outline),
                   ),
                 ),
