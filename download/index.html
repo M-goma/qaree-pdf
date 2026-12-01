@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>تحميل قارئ الملفات</title>
+<meta name="description" content="قارئ الملفات للكمبيوتر والمتصفح: اقرأ PDF ووورد وإكسل وباوربوينت ووقّع ملفاتك. مجاني بالكامل.">
+<link rel="icon" href="../app/favicon.png">
+<style>
+:root{--bg:#fff8f6;--card:#fff;--ink:#3e2723;--muted:#8d6e63;--red:#c62828;--line:#f0dcd8}
+@media (prefers-color-scheme:dark){:root{--bg:#1c1412;--card:#2a201d;--ink:#f5e9e6;--muted:#bcaaa4;--line:#3e2f2b}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Segoe UI",Tahoma,system-ui,sans-serif;line-height:1.7}
+.wrap{max-width:980px;margin:0 auto;padding:40px 16px 60px}
+header{text-align:center}
+header img{width:110px;height:110px;border-radius:26px;box-shadow:0 14px 40px rgba(0,0,0,.2)}
+h1{margin:16px 0 4px;font-size:34px}
+.sub{color:var(--muted);margin:0}
+.free{display:inline-block;margin-top:10px;background:#e8f5e9;color:#2e7d32;border-radius:999px;padding:4px 14px;font-weight:700;font-size:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin-top:34px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:24px;display:flex;flex-direction:column;gap:10px}
+.card h2{margin:0;font-size:21px}
+.card p{margin:0;color:var(--muted);font-size:15px;flex:1}
+.btn{display:block;text-align:center;text-decoration:none;font-weight:800;border-radius:14px;padding:13px;background:var(--red);color:#fff}
+.btn.alt{background:transparent;color:var(--red);border:2px solid var(--red)}
+.btn.off{background:var(--line);color:var(--muted);pointer-events:none}
+.ver{font-size:13px;color:var(--muted);text-align:center}
+.note{margin-top:28px;background:var(--card);border:1px dashed var(--line);border-radius:18px;padding:18px 22px;font-size:15px}
+.note b{color:var(--red)}
+footer{text-align:center;color:var(--muted);font-size:14px;margin-top:30px}
+footer a{color:inherit}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <img src="../app/icons/Icon-192.png" alt="">
+    <h1>قارئ الملفات</h1>
+    <p class="sub">اقرأ PDF ووورد وإكسل وباوربوينت، ووقّع ملفاتك وعدّلها بسهولة.</p>
+    <span class="free">مجاني بالكامل • بلا إعلانات • ملفاتك لا تغادر جهازك</span>
+  </header>
+
+  <div class="grid">
+    <div class="card">
+      <h2>ويندوز</h2>
+      <p>برنامج كامل يعمل بدون إنترنت، مع السحب والإفلات واختصارات لوحة المفاتيح. ويندوز 10 و11.</p>
+      <a class="btn" href="Qaree-Setup.exe" download>تحميل البرنامج</a>
+      <div class="ver">الإصدار 2.7.0 • 16 م.ب</div>
+    </div>
+    <div class="card">
+      <h2>من المتصفح</h2>
+      <p>بدون تثبيت، على أي كمبيوتر (ويندوز أو ماك). ملفاتك تبقى داخل متصفحك ولا تُرفع لأي خادم.</p>
+      <a class="btn alt" href="../app/">افتح الآن</a>
+    </div>
+    <div class="card">
+      <h2>أندرويد</h2>
+      <p>نسخة الموبايل مع الماسح الضوئي بالكاميرا والإرسال المباشر على واتساب.</p>
+      <a class="btn off" href="#">قريبًا على Google Play</a>
+    </div>
+  </div>
+
+  <div class="note">
+    <b>ظهرت رسالة «Windows protected your PC»؟</b>
+    هذا يحدث مع البرامج الجديدة غير المنشورة في متجر مايكروسوفت. اضغط <b>More info</b> (مزيد من المعلومات) ثم <b>Run anyway</b> (تشغيل على أي حال).
+  </div>
+
+  <footer>
+    تطوير MR-Gomaa • <a href="../privacy.html">سياسة الخصوصية</a>
+  </footer>
+</div>
+</body>
+</html>
