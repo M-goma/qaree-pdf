@@ -1,20 +1,31 @@
-import 'dart:io';
-
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pointer_interceptor/pointer_interceptor.dart';
 import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../main.dart';
 import '../screens/office_viewer_screen.dart';
 import '../screens/viewer_screen.dart';
+import '../platform/env.dart';
+import '../platform/fs.dart';
 import '../services/doc_kind.dart';
+import 'package:file_picker/file_picker.dart';
 
 /// إجراءات موحّدة على أي ملف: فتح، واتساب، مشاركة، طباعة، إعادة تسمية، معلومات
 class FileActions {
   static const _share = MethodChannel('qaree/share');
 
+  /// على الكمبيوتر: يفتح الملف بجانب القائمة بدل شاشة جديدة
+  static void Function(String path, String name)? paneOpener;
+
   static void open(BuildContext context, String path, String name) {
+    final pane = paneOpener;
+    if (pane != null) {
+      Navigator.of(context, rootNavigator: true).popUntil((r) => r.isFirst);
+      pane(path, name);
+      return;
+    }
     final kind = DocKind.of(name);
     Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => kind == DocKind.pdf
@@ -26,6 +37,27 @@ class FileActions {
   static Future<void> share(String path, String name) => SharePlus.instance.share(
         ShareParams(files: [XFile(path)], fileNameOverrides: [name]),
       );
+
+  /// على الكمبيوتر: حفظ نسخة من الملف في أي مكان (وفي المتصفح: تنزيل)
+  static Future<void> saveCopy(BuildContext context, String path, String name) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final uri = await FilePicker.saveFile(
+        fileName: name,
+        bytes: await Fs.read(path),
+        dialogTitle: 'حفظ نسخة من الملف',
+        mimeType: DocKind.of(name) == DocKind.pdf ? 'application/pdf' : 'application/octet-stream',
+      );
+      if (uri != null && !isWeb) {
+        messenger.showSnackBar(SnackBar(content: Text('تم الحفظ: ${baseName(uri.toFilePath())}')));
+      }
+    } catch (_) {
+      messenger.showSnackBar(const SnackBar(content: Text('تعذّر حفظ الملف')));
+    }
+  }
+
+  /// اسم زر الحفظ على الكمبيوتر
+  static String get saveLabel => isWeb ? 'تنزيل' : 'حفظ نسخة';
 
   /// يرسل الملف إلى واتساب مباشرة، ولو واتساب غير مثبّت يفتح قائمة المشاركة
   static Future<void> whatsapp(BuildContext context, String path, String name) async {
@@ -46,7 +78,7 @@ class FileActions {
           content: Text('للطباعة: احفظ الملف كـ PDF أولًا من زر «حفظ كـ PDF»')));
       return;
     }
-    final bytes = await File(path).readAsBytes();
+    final bytes = await Fs.read(path);
     await Printing.layoutPdf(onLayout: (_) async => bytes, name: name);
   }
 
@@ -57,10 +89,9 @@ class FileActions {
   }
 
   static Future<void> info(BuildContext context, String path, String name) async {
-    final f = File(path);
-    final exists = f.existsSync();
+    final exists = Fs.exists(path);
     final kind = DocKind.of(name);
-    final modified = exists ? f.lastModifiedSync() : null;
+    final modified = Fs.modified(path);
     String two(int v) => v.toString().padLeft(2, '0');
     await showModalBottomSheet<void>(
       context: context,
@@ -76,11 +107,11 @@ class FileActions {
               const SizedBox(height: 8),
               _row('الاسم', name),
               _row('النوع', kind.label),
-              if (exists) _row('الحجم', sizeLabel(f.lengthSync())),
+              if (exists) _row('الحجم', sizeLabel(Fs.size(path))),
               if (modified != null)
                 _row('آخر تعديل',
                     '${modified.year}/${two(modified.month)}/${two(modified.day)} ${two(modified.hour)}:${two(modified.minute)}'),
-              _row('المكان', 'داخل التطبيق فقط (لا يُرفع للإنترنت)'),
+              _row('المكان', isWeb ? 'داخل متصفحك فقط (لا يُرفع للإنترنت)' : 'داخل التطبيق فقط (لا يُرفع للإنترنت)'),
             ],
           ),
         ),
@@ -123,11 +154,11 @@ class FileActions {
     if (newBase == null || newBase.isEmpty || newBase == base) return;
     final safe = newBase.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
     final newName = '$safe$ext';
-    final dir = File(path).parent.path;
+    final dir = dirName(path);
     var target = '$dir/$newName';
-    if (File(target).existsSync()) target = '$dir/${safe}_${DateTime.now().millisecondsSinceEpoch}$ext';
+    if (Fs.exists(target)) target = '$dir/${safe}_${DateTime.now().millisecondsSinceEpoch}$ext';
     try {
-      await File(path).rename(target);
+      await Fs.rename(path, target);
       await prefs.renameRecent(path, target, newName);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -150,8 +181,7 @@ Future<void> showDoneSheet(
   required String title,
   bool alreadyOpen = false,
 }) {
-  final f = File(path);
-  final size = f.existsSync() ? FileActions.sizeLabel(f.lengthSync()) : '';
+  final size = Fs.exists(path) ? FileActions.sizeLabel(Fs.size(path)) : '';
   HapticFeedback.mediumImpact();
   return showModalBottomSheet<void>(
     context: context,
@@ -176,7 +206,7 @@ Future<void> showDoneSheet(
               ),
             ),
           );
-      return SafeArea(
+      return PointerInterceptor(child: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
           child: Column(
@@ -202,14 +232,21 @@ Future<void> showDoneSheet(
                     Navigator.pop(ctx);
                     FileActions.open(context, path, name);
                   }),
-                act(Icons.chat, 'واتساب', const Color(0xFF25D366), () {
-                  Navigator.pop(ctx);
-                  FileActions.whatsapp(context, path, name);
-                }),
-                act(Icons.share, 'مشاركة', const Color(0xFF1565C0), () {
-                  Navigator.pop(ctx);
-                  FileActions.share(path, name);
-                }),
+                if (isComputer)
+                  act(isWeb ? Icons.download : Icons.save_alt, FileActions.saveLabel, const Color(0xFF1565C0), () {
+                    Navigator.pop(ctx);
+                    FileActions.saveCopy(context, path, name);
+                  })
+                else ...[
+                  act(Icons.chat, 'واتساب', const Color(0xFF25D366), () {
+                    Navigator.pop(ctx);
+                    FileActions.whatsapp(context, path, name);
+                  }),
+                  act(Icons.share, 'مشاركة', const Color(0xFF1565C0), () {
+                    Navigator.pop(ctx);
+                    FileActions.share(path, name);
+                  }),
+                ],
                 act(Icons.print, 'طباعة', const Color(0xFF6A1B9A), () {
                   Navigator.pop(ctx);
                   FileActions.printFile(context, path, name);
@@ -222,7 +259,7 @@ Future<void> showDoneSheet(
             ],
           ),
         ),
-      );
+      ));
     },
   );
 }
@@ -232,9 +269,19 @@ Future<void> showShareSheet(BuildContext context, String path, String name) {
   return showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
-    builder: (ctx) => SafeArea(
+    builder: (ctx) => PointerInterceptor(child: SafeArea(
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        ListTile(
+        if (isComputer)
+          ListTile(
+            leading: CircleAvatar(child: Icon(isWeb ? Icons.download : Icons.save_alt)),
+            title: Text(isWeb ? 'تنزيل الملف' : 'حفظ نسخة في الكمبيوتر'),
+            subtitle: const Text('ثم أرسله بالبريد أو واتساب ويب'),
+            onTap: () {
+              Navigator.pop(ctx);
+              FileActions.saveCopy(context, path, name);
+            },
+          ),
+        if (!isComputer) ListTile(
           leading: const CircleAvatar(
               backgroundColor: Color(0xFF25D366), child: Icon(Icons.chat, color: Colors.white)),
           title: const Text('إرسال على واتساب'),
@@ -243,7 +290,7 @@ Future<void> showShareSheet(BuildContext context, String path, String name) {
             FileActions.whatsapp(context, path, name);
           },
         ),
-        ListTile(
+        if (!isComputer) ListTile(
           leading: const CircleAvatar(child: Icon(Icons.share)),
           title: const Text('مشاركة بتطبيق آخر'),
           subtitle: const Text('بريد، تيليجرام، درايف...'),
@@ -262,6 +309,6 @@ Future<void> showShareSheet(BuildContext context, String path, String name) {
         ),
         const SizedBox(height: 8),
       ]),
-    ),
+    )),
   );
 }

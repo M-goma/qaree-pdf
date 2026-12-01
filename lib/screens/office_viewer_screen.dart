@@ -1,10 +1,11 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:webview_flutter/webview_flutter.dart';
-import 'package:webview_flutter_android/webview_flutter_android.dart';
+import 'package:pointer_interceptor/pointer_interceptor.dart';
+
+import '../platform/env.dart';
+import '../platform/fs.dart';
+import '../platform/office_web_view.dart';
 
 import '../main.dart';
 import '../services/doc_kind.dart';
@@ -25,7 +26,7 @@ class OfficeViewerScreen extends StatefulWidget {
 
 class _OfficeViewerScreenState extends State<OfficeViewerScreen> {
   late final DocKind _kind = DocKind.of(widget.name);
-  late final WebViewController _web;
+  late final OfficeWebView _web = OfficeWebView(onMessage: _onMessage);
   bool _loading = true;
   String? _error;
   int _parts = 0;
@@ -40,32 +41,26 @@ class _OfficeViewerScreenState extends State<OfficeViewerScreen> {
   void initState() {
     super.initState();
     prefs.touchRecent(widget.path, widget.name, 1);
-    _web = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(const Color(0xFFE9EBEF))
-      ..addJavaScriptChannel('Bridge', onMessageReceived: (m) => _onMessage(m.message))
-      ..setNavigationDelegate(NavigationDelegate(
-        // لا نسمح بفتح أي رابط خارجي من داخل الملف
-        onNavigationRequest: (r) => r.url.startsWith('file:') || r.url.startsWith('about:')
-            ? NavigationDecision.navigate
-            : NavigationDecision.prevent,
-      ));
-    final platform = _web.platform;
-    if (platform is AndroidWebViewController) {
-      platform.setAllowFileAccess(false);
-    }
-    _web.loadFlutterAsset('assets/office/viewer.html');
+    _web.init().then((err) {
+      if (err != null && mounted) setState(() => _error = err);
+    });
+  }
+
+  @override
+  void dispose() {
+    _web.dispose();
+    super.dispose();
   }
 
   Future<void> _sendFile() async {
     try {
-      final b64 = base64Encode(await File(widget.path).readAsBytes());
+      final b64 = base64Encode(await Fs.read(widget.path));
       const chunk = 400000;
       for (var i = 0; i < b64.length; i += chunk) {
         final part = b64.substring(i, i + chunk > b64.length ? b64.length : i + chunk);
-        await _web.runJavaScript("app.push('$part')");
+        await _web.call('push', part);
       }
-      await _web.runJavaScript("app.render('${_kind.name}')");
+      await _web.call('render', _kind.name);
     } catch (e) {
       if (mounted) setState(() => _error = 'تعذّر قراءة الملف');
     }
@@ -109,14 +104,13 @@ class _OfficeViewerScreenState extends State<OfficeViewerScreen> {
       _exporting = true;
       _exportTotal = 0;
     });
-    await _web.runJavaScript('app.exportPages()');
+    await _web.call('exportPages');
   }
 
   Future<void> _savePage(Map<String, dynamic> m) async {
-    final dir = await getTemporaryDirectory();
-    final f = File('${dir.path}/office_page_${DateTime.now().microsecondsSinceEpoch}.jpg');
-    await f.writeAsBytes(base64Decode(m['data'] as String));
-    _pages.add(f.path);
+    final p = '${await Fs.tempDir()}/office_page_${DateTime.now().microsecondsSinceEpoch}.jpg';
+    await Fs.write(p, base64Decode(m['data'] as String));
+    _pages.add(p);
     if (mounted) setState(() => _exportTotal = (m['total'] as num).toInt());
   }
 
@@ -131,7 +125,7 @@ class _OfficeViewerScreenState extends State<OfficeViewerScreen> {
       await prefs.touchRecent(path, name, 1);
       for (final p in _pages) {
         try {
-          await File(p).delete();
+          await Fs.delete(p);
         } catch (_) {}
       }
       if (!mounted) return;
@@ -173,12 +167,15 @@ class _OfficeViewerScreenState extends State<OfficeViewerScreen> {
           ],
         ),
         actions: [
-          IconButton(tooltip: 'مشاركة', icon: const Icon(Icons.share), onPressed: _share),
+          IconButton(
+              tooltip: isComputer ? FileActions.saveLabel : 'مشاركة',
+              icon: Icon(isComputer ? Icons.save_alt : Icons.share),
+              onPressed: _share),
         ],
       ),
       floatingActionButton: _loading || _error != null
           ? null
-          : FloatingActionButton.extended(
+          : PointerInterceptor(child: FloatingActionButton.extended(
               backgroundColor: c,
               foregroundColor: Colors.white,
               onPressed: _exporting ? null : _exportPdf,
@@ -191,13 +188,13 @@ class _OfficeViewerScreenState extends State<OfficeViewerScreen> {
               label: Text(_exporting
                   ? (_exportTotal == 0 ? 'جارٍ التحويل...' : '${_pages.length} / $_exportTotal')
                   : 'حفظ كـ PDF'),
-            ),
+            )),
       floatingActionButtonLocation: _kind == DocKind.xlsx
           ? FloatingActionButtonLocation.startTop
           : FloatingActionButtonLocation.startFloat,
       body: Stack(
         children: [
-          WebViewWidget(controller: _web),
+          _web.view(),
           if (_loading && _error == null)
             Container(
               color: const Color(0xFFE9EBEF),

@@ -12,11 +12,17 @@ import 'screens/home_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'ui/app_theme.dart';
 import 'services/prefs.dart';
+import 'platform/fs.dart';
 
 late final AppPrefs prefs;
 
-Future<void> main() async {
+/// ملف طُلب فتحه عند تشغيل البرنامج على الكمبيوتر (ضغط مزدوج / فتح باستخدام)
+String? launchFile;
+
+Future<void> main([List<String> args = const []]) async {
   WidgetsFlutterBinding.ensureInitialized();
+  launchFile = args.isEmpty ? null : args.first;
+  await Fs.init();
   pdfrxFlutterInitialize();
   LicenseRegistry.addLicense(() async* {
     final ofl = await rootBundle.loadString('assets/fonts/OFL.txt');

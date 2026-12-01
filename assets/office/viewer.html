@@ -39,7 +39,24 @@
 <div id="out"></div>
 <script>
 (function () {
-  const post = (o) => { try { Bridge.postMessage(JSON.stringify(o)); } catch (e) { console.log(JSON.stringify(o)); } };
+  // الرسائل للتطبيق: أندرويد (Bridge)، ويندوز (WebView2)، المتصفح (الصفحة الأم)
+  const post = (o) => {
+    const s = JSON.stringify(o);
+    try {
+      if (window.Bridge) Bridge.postMessage(s);
+      else if (window.chrome && window.chrome.webview) window.chrome.webview.postMessage(s);
+      else if (window.parent !== window) window.parent.postMessage({ qaree: s }, location.origin);
+      else console.log(s);
+    } catch (e) { console.log(s); }
+  };
+  // نسخة المتصفح: أوامر التطبيق تصل من الصفحة الأم (نفس الموقع فقط)
+  window.addEventListener('message', (e) => {
+    if (e.source !== window.parent || e.origin !== location.origin) return;
+    const d = e.data || {};
+    if (d.qareeCall === 'push') app.push(d.arg);
+    else if (d.qareeCall === 'render') app.render(d.arg);
+    else if (d.qareeCall === 'exportPages') app.exportPages();
+  });
   let chunks = [];
   let kind = null;
   const hasArabic = (s) => /[؀-ۿ]/.test(s || '');

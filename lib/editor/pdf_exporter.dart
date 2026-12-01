@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -7,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pdfrx/pdfrx.dart';
 
 import 'annotations.dart';
+import '../platform/fs.dart';
+import '../platform/pdf_source.dart';
 
 /// يحفظ ملف PDF جديدًا:
 /// - الصفحات بدون تعديل تبقى كما هي تمامًا (النص قابل للبحث والنسخ).
@@ -20,7 +21,7 @@ class PdfExporter {
     required String outPath,
     void Function(double progress)? onProgress,
   }) async {
-    final src = await PdfDocument.openFile(sourcePath);
+    final src = await openPdf(sourcePath);
     final temps = <PdfDocument>[];
     try {
       final pages = <PdfPage>[];
@@ -49,7 +50,7 @@ class PdfExporter {
       temps.add(out);
       out.pages = pages;
       final bytes = await out.encodePdf();
-      await File(outPath).writeAsBytes(bytes, flush: true);
+      await Fs.write(outPath, bytes);
       onProgress?.call(1);
     } finally {
       for (final d in temps) {

@@ -1,5 +1,9 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:pdfrx/pdfrx.dart';
+
+import '../platform/env.dart';
+import '../platform/pdf_source.dart';
 
 import '../ui/file_actions.dart';
 import '../ui/tour.dart';
@@ -28,6 +32,8 @@ class _ViewerScreenState extends State<ViewerScreen> {
 
   int _page = 1;
   int _pageCount = 0;
+  late final PdfDocumentRef _ref = pdfRef(widget.path);
+  PdfDocument? _doc; // للصفحات المصغّرة على الشاشة العريضة
   bool _searching = false;
   final _kBar = GlobalKey(), _kMenu = GlobalKey();
 
@@ -184,6 +190,85 @@ class _ViewerScreenState extends State<ViewerScreen> {
     );
   }
 
+  /// شريط الأدوات أعلى الملف على الشاشات العريضة (الكمبيوتر)
+  PreferredSizeWidget _topToolbar() {
+    final scheme = Theme.of(context).colorScheme;
+    Widget b(IconData icon, String label, VoidCallback onTap, {bool primary = false}) => Padding(
+          padding: const EdgeInsetsDirectional.only(end: 6),
+          child: primary
+              ? FilledButton.icon(onPressed: onTap, icon: Icon(icon, size: 18), label: Text(label))
+              : FilledButton.tonalIcon(onPressed: onTap, icon: Icon(icon, size: 18), label: Text(label)),
+        );
+    return PreferredSize(
+      preferredSize: const Size.fromHeight(56),
+      child: Container(
+        key: _kBar,
+        height: 56,
+        decoration: BoxDecoration(
+          color: scheme.surface,
+          border: Border(bottom: BorderSide(color: scheme.outlineVariant)),
+        ),
+        child: ListView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          children: [
+            b(Icons.draw, 'توقيع', () => _openEditor(signature: true), primary: true),
+            b(Icons.edit_note, 'تعديل النص', _openEditor),
+            b(Icons.search, 'بحث (Ctrl+F)', () => setState(() => _searching = true)),
+            b(Icons.view_carousel, 'الصفحات', _openPages),
+            b(Icons.print, 'طباعة (Ctrl+P)', () => FileActions.printFile(context, widget.path, widget.name)),
+            if (isComputer)
+              b(isWeb ? Icons.download : Icons.save_alt, FileActions.saveLabel,
+                  () => FileActions.saveCopy(context, widget.path, widget.name))
+            else
+              b(Icons.share, 'مشاركة', _share),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// الصفحات المصغّرة بجانب الملف على الشاشة العريضة
+  Widget _thumbs() {
+    final doc = _doc;
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      width: 132,
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        border: BorderDirectional(end: BorderSide(color: scheme.outlineVariant)),
+      ),
+      child: doc == null
+          ? const SizedBox.shrink()
+          : ListView.builder(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              itemCount: doc.pages.length,
+              itemBuilder: (_, i) => InkWell(
+                onTap: () => _controller.goToPage(pageNumber: i + 1),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                  child: Column(children: [
+                    Container(
+                      height: 128,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        border: Border.all(
+                          color: _page == i + 1 ? scheme.primary : scheme.outlineVariant,
+                          width: _page == i + 1 ? 2.5 : 1,
+                        ),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: PdfPageView(document: doc, pageNumber: i + 1, maximumDpi: 60),
+                    ),
+                    const SizedBox(height: 4),
+                    Text('${i + 1}', style: TextStyle(fontSize: 12, color: scheme.outline)),
+                  ]),
+                ),
+              ),
+            ),
+    );
+  }
+
   Widget _bottomBar() {
     final scheme = Theme.of(context).colorScheme;
     Widget item(IconData icon, String label, VoidCallback onTap) => Expanded(
@@ -218,7 +303,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
     );
   }
 
-  PreferredSizeWidget _buildAppBar() {
+  PreferredSizeWidget _buildAppBar({bool wide = false}) {
     if (_searching) {
       final total = _searcher.matches.length;
       final idx = _searcher.currentIndex;
@@ -268,6 +353,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
     final bookmarked = prefs.bookmarksOf(widget.path).contains(_page);
     return AppBar(
       title: Text(widget.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+      bottom: wide ? _topToolbar() : null,
       actions: [
         IconButton(
           tooltip: 'الوضع الليلي',
@@ -307,14 +393,18 @@ class _ViewerScreenState extends State<ViewerScreen> {
     return ListenableBuilder(
       listenable: prefs,
       builder: (context, _) {
-        final viewer = PdfViewer.file(
-          widget.path,
+        final wide = MediaQuery.sizeOf(context).width >= 900;
+        final viewer = PdfViewer(
+          _ref,
           controller: _controller,
           params: PdfViewerParams(
             backgroundColor: Colors.grey.shade300,
             pagePaintCallbacks: [_searcher.pageTextMatchPaintCallback],
             onViewerReady: (document, controller) {
-              setState(() => _pageCount = document.pages.length);
+              setState(() {
+                _pageCount = document.pages.length;
+                _doc = document;
+              });
               final last = prefs.lastPageOf(widget.path);
               if (last > 1 && last <= document.pages.length) {
                 controller.goToPage(pageNumber: last);
@@ -337,10 +427,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
           ),
         );
 
-        return Scaffold(
-          appBar: _buildAppBar(),
-          bottomNavigationBar: _searching ? null : _bottomBar(),
-          body: Stack(
+        final page = Stack(
             children: [
               // ملفات PDF تُعرض دائمًا من اليسار لليمين مهما كانت لغة الواجهة
               Directionality(
@@ -376,6 +463,28 @@ class _ViewerScreenState extends State<ViewerScreen> {
                   ),
                 ),
             ],
+          );
+        return CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.keyF, control: true): () =>
+                setState(() => _searching = true),
+            const SingleActivator(LogicalKeyboardKey.keyP, control: true): () =>
+                FileActions.printFile(context, widget.path, widget.name),
+            const SingleActivator(LogicalKeyboardKey.escape): () {
+              if (_searching) {
+                _searcher.resetTextSearch();
+                _searchField.clear();
+                setState(() => _searching = false);
+              }
+            },
+          },
+          child: Focus(
+            autofocus: true,
+            child: Scaffold(
+              appBar: _buildAppBar(wide: wide),
+              bottomNavigationBar: _searching || wide ? null : _bottomBar(),
+              body: wide ? Row(children: [_thumbs(), Expanded(child: page)]) : page,
+            ),
           ),
         );
       },

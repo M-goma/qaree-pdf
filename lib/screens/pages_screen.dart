@@ -6,6 +6,7 @@ import 'package:pdfrx/pdfrx.dart';
 import '../main.dart';
 import '../services/local_library.dart';
 import '../services/pdf_tools.dart';
+import '../platform/pdf_source.dart';
 
 class _Item {
   _Item(this.index);
@@ -45,7 +46,7 @@ class _PagesScreenState extends State<PagesScreen> {
   @override
   void initState() {
     super.initState();
-    PdfDocument.openFile(widget.path).then((d) {
+    openPdf(widget.path).then((d) {
       if (!mounted) return d.dispose();
       setState(() {
         _doc = d;

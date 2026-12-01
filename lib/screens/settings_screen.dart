@@ -3,6 +3,8 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../editor/signature_store.dart';
+import '../platform/env.dart';
+import '../platform/pdf_source.dart';
 import '../main.dart';
 import '../services/update_service.dart';
 import '../ui/app_theme.dart';
@@ -163,7 +165,7 @@ class SettingsScreen extends StatelessWidget {
                 if (context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);
               },
             ),
-            ListTile(
+            if (!isWeb) ListTile(
               leading: const Icon(Icons.system_update),
               title: const Text('البحث عن تحديث'),
               onTap: () => UpdateService.manualCheck(context),
@@ -248,7 +250,7 @@ class AboutScreen extends StatelessWidget {
           const SizedBox(height: 20),
           const DeveloperCard(),
           const SizedBox(height: 16),
-          FilledButton.icon(
+          if (!isWeb) FilledButton.icon(
             style: FilledButton.styleFrom(
               minimumSize: const Size.fromHeight(50),
             ),
@@ -306,7 +308,7 @@ class _SignaturesScreen extends StatefulWidget {
 }
 
 class _SignaturesScreenState extends State<_SignaturesScreen> {
-  late Future<List<dynamic>> _files = SignatureStore.list();
+  late Future<List<String>> _files = SignatureStore.list();
 
   @override
   Widget build(BuildContext context) {
@@ -338,7 +340,7 @@ class _SignaturesScreenState extends State<_SignaturesScreen> {
                   child: ListTile(
                     title: SizedBox(
                       height: 64,
-                      child: Image.file(f, fit: BoxFit.contain),
+                      child: FsImage(f, fit: BoxFit.contain),
                     ),
                     trailing: IconButton(
                       tooltip: 'حذف',

@@ -1,0 +1,108 @@
+# نسخة الكمبيوتر: برنامج ويندوز (ملف تثبيت) + نسخة المتصفح، وتُنشر على صفحة التحميل
+name: computer-build
+
+on:
+  push:
+    branches: [windows-build]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: computer-build
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build windows --release
+      - name: Version
+        id: v
+        shell: bash
+        run: |
+          V=$(grep '^version:' pubspec.yaml | sed 's/version: *//')
+          echo "name=${V%%+*}" >> $GITHUB_OUTPUT
+          echo "build=${V##*+}" >> $GITHUB_OUTPUT
+      - name: Arabic installer language
+        shell: bash
+        run: |
+          curl -fsSL -o windows/installer/Arabic.isl https://raw.githubusercontent.com/jrsoftware/issrc/main/Files/Languages/Unofficial/Arabic.isl \
+            || sed -i '/Name: "arabic"/d' windows/installer/qaree.iss
+      - name: Installer (Inno Setup)
+        shell: pwsh
+        env:
+          QAREE_VERSION: ${{ steps.v.outputs.name }}
+          QAREE_BUILD_DIR: ${{ github.workspace }}\build\windows\x64\runner\Release
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { choco install innosetup -y --no-progress; }
+          & $iscc windows\installer\qaree.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Copy-Item "build\installer\Qaree-Setup-${env:QAREE_VERSION}.exe" "build\installer\Qaree-Setup.exe"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: build/installer/Qaree-Setup.exe
+    outputs:
+      version: ${{ steps.v.outputs.name }}
+      build: ${{ steps.v.outputs.build }}
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build web --release --base-href /qaree-pdf/app/ --no-tree-shake-icons
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web
+          path: build/web
+
+  publish:
+    needs: [windows, web]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src
+      - uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: site
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+          path: win
+      - uses: actions/download-artifact@v4
+        with:
+          name: web
+          path: web
+      - name: Update the Pages site
+        env:
+          VERSION: ${{ needs.windows.outputs.version }}
+          BUILD: ${{ needs.windows.outputs.build }}
+        run: |
+          rm -rf site/app && mkdir -p site/app site/download
+          cp -r web/. site/app/
+          cp win/Qaree-Setup.exe site/download/Qaree-Setup.exe
+          SIZE=$(python3 -c "import os;print(f'{os.path.getsize(\"win/Qaree-Setup.exe\")/1048576:.0f} م.ب')")
+          sed -e "s/__VERSION__/$VERSION/" -e "s/__SIZE__/$SIZE/" src/tools/pages/download/index.html > site/download/index.html
+          printf '{"version":"%s","build":%s}\n' "$VERSION" "$BUILD" > site/download/version.json
+          cd site
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Computer version $VERSION ($BUILD)" || exit 0
+          git push origin gh-pages

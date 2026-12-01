@@ -1,10 +1,12 @@
-import 'dart:io';
-import 'dart:isolate';
+import 'package:flutter/foundation.dart';
 
 import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
 import 'package:pdfrx/pdfrx.dart';
 
+import '../platform/env.dart';
+import '../platform/fs.dart';
+import '../platform/pdf_source.dart';
 import 'local_library.dart';
 
 /// نوع الألوان عند حفظ الصفحات الممسوحة
@@ -83,7 +85,8 @@ class PdfTools {
         final path = paths[i];
         final q = quarters == null || i >= quarters.length ? 0 : quarters[i];
         final mode = color.index;
-        final prepared = await Isolate.run(() => _prepareImage(path, mode, q));
+        final raw = await Fs.read(path);
+        final prepared = await compute(_prepareImage, (raw, mode, q));
         if (prepared == null) {
           throw PdfToolException('لا يمكن قراءة الصورة رقم ${i + 1}');
         }
@@ -102,7 +105,7 @@ class PdfTools {
       final name = '$prefix ${_stamp()}.pdf';
       final out = outPath ?? await LocalLibrary.newPath(name);
       await _write(pages, out, docs);
-      return (out, out.split('/').last);
+      return (out, baseName(out));
     } finally {
       for (final d in docs) {
         await d.dispose();
@@ -121,19 +124,19 @@ class PdfTools {
       final pages = <PdfPage>[];
       for (final p in paths) {
         try {
-          final d = await PdfDocument.openFile(p);
+          final d = await openPdf(p);
           docs.add(d);
           pages.addAll(d.pages);
         } catch (_) {
           throw PdfToolException(
-            'تعذّر فتح «${p.split('/').last}». قد يكون تالفًا أو محميًا بكلمة مرور.',
+            'تعذّر فتح «${baseName(p)}». قد يكون تالفًا أو محميًا بكلمة مرور.',
           );
         }
       }
       final name = 'ملف مدمج ${_stamp()}.pdf';
       final out = outPath ?? await LocalLibrary.newPath(name);
       await _write(pages, out, docs);
-      return (out, out.split('/').last);
+      return (out, baseName(out));
     } finally {
       for (final d in docs) {
         await d.dispose();
@@ -149,7 +152,7 @@ class PdfTools {
     String outPath,
   ) async {
     if (order.isEmpty) throw PdfToolException('لا بد من صفحة واحدة على الأقل');
-    final src = await PdfDocument.openFile(sourcePath);
+    final src = await openPdf(sourcePath);
     final keep = <PdfDocument>[src];
     try {
       final pages = [
@@ -175,13 +178,14 @@ class PdfTools {
     keepAlive.add(doc);
     doc.pages = pages;
     final bytes = await doc.encodePdf();
-    await File(out).writeAsBytes(bytes, flush: true);
+    await Fs.write(out, bytes);
   }
 }
 
 /// يعمل في خيط منفصل حتى لا تتجمد الشاشة: يقرأ الصورة، يصحح اتجاهها، ويصغّرها
-(Uint8List, int, int)? _prepareImage(String path, int colorMode, int quarters) {
-  final decoded = img.decodeImage(File(path).readAsBytesSync());
+(Uint8List, int, int)? _prepareImage((Uint8List, int, int) args) {
+  final (bytes, colorMode, quarters) = args;
+  final decoded = img.decodeImage(bytes);
   if (decoded == null) return null;
   // يطبّق اتجاه الكاميرا المسجّل داخل الصورة (EXIF) مرة واحدة فقط
   var im = img.bakeOrientation(decoded);

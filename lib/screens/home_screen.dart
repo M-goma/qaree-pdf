@@ -1,11 +1,12 @@
-import 'dart:io';
-
 import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:desktop_drop/desktop_drop.dart';
 
 import '../main.dart';
+import '../platform/env.dart';
+import '../platform/fs.dart';
 import '../services/doc_kind.dart';
 import '../services/local_library.dart';
 import '../services/pdf_tools.dart';
@@ -34,6 +35,12 @@ class _HomeScreenState extends State<HomeScreen> {
   static const _channel = MethodChannel('qaree/intent');
   DocKind? _filter;
   String _query = '';
+
+  // الشاشة العريضة (الكمبيوتر): الملف يُفتح بجانب القائمة
+  final _pane = GlobalKey<NavigatorState>();
+  bool _wide = false;
+  String? _current;
+  bool _dragging = false;
 
   // عناصر الجولة التعريفية
   final _kSign = GlobalKey(), _kScan = GlobalKey(), _kMerge = GlobalKey(), _kConvert = GlobalKey();
@@ -71,18 +78,26 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    _channel.setMethodCallHandler((call) async {
-      if (call.method == 'onNewFile' && call.arguments is String) {
-        _openExternal(call.arguments as String);
-      }
-    });
+    if (isAndroid) {
+      _channel.setMethodCallHandler((call) async {
+        if (call.method == 'onNewFile' && call.arguments is String) {
+          _openExternal(call.arguments as String);
+        }
+      });
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      UpdateService.silentCheck(ScaffoldMessenger.of(context));
+      if (!isWeb) UpdateService.silentCheck(ScaffoldMessenger.of(context));
       _maybeTour();
-      try {
-        final path = await _channel.invokeMethod<String>('getInitialFile');
-        if (path != null) _openExternal(path);
-      } catch (_) {}
+      if (isAndroid) {
+        try {
+          final path = await _channel.invokeMethod<String>('getInitialFile');
+          if (path != null) _openExternal(path);
+        } catch (_) {}
+      }
+      // على الكمبيوتر: ملف فُتح بالضغط المزدوج أو «فتح باستخدام»
+      final arg = launchFile;
+      launchFile = null;
+      if (arg != null && Fs.exists(arg)) _openExternal(arg);
     });
   }
 
@@ -131,6 +146,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// الماسح الضوئي: مجاني للجميع
   Future<void> _scan() async {
+    if (isComputer) return _scanFromImages();
     final messenger = ScaffoldMessenger.of(context);
     try {
       var shown = false;
@@ -199,6 +215,14 @@ class _HomeScreenState extends State<HomeScreen> {
     await _review([x.path], allowCamera: true);
   }
 
+  /// على الكمبيوتر: صور الأوراق (من الموبايل أو الماسح) ← مراجعة وألوان ← PDF
+  Future<void> _scanFromImages() async {
+    final picked = await FilePicker.pickFiles(type: FileType.image, dialogTitle: 'اختر صور الأوراق');
+    if (picked.isEmpty || !mounted) return;
+    final paths = [for (final f in picked) await LocalLibrary.tempImage(f)];
+    if (mounted) await _review(paths, allowCamera: false);
+  }
+
   /// شاشة مراجعة الصفحات (تدوير/حذف) ثم فتح الملف الناتج
   Future<void> _review(List<String> images,
       {required bool allowCamera}) async {
@@ -217,10 +241,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// صور من المعرض ← PDF: مجاني للجميع
   Future<void> _images() async {
     final picked = await FilePicker.pickFiles(type: FileType.image);
-    final paths = [
-      for (final f in picked)
-        if (f.path != null) f.path!,
-    ];
+    final paths = [for (final f in picked) await LocalLibrary.tempImage(f)];
     if (paths.isEmpty || !mounted) return;
     await _runTool(
       () => PdfTools.imagesToPdf(paths, onProgress: (d, t) {
@@ -241,12 +262,11 @@ class _HomeScreenState extends State<HomeScreen> {
   /// مهمة «وقّع مستندًا»: اختيار ملف PDF ثم فتح التوقيع مباشرة
   Future<void> _signTask() async {
     final res = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['pdf']);
-    final path = res?.path;
-    if (path == null || !mounted) return;
-    final saved = await LocalLibrary.import(path, res!.name);
+    if (res == null || !mounted) return;
+    final (saved, name) = await LocalLibrary.importPicked(res);
     if (!mounted) return;
     final r = await Navigator.of(context).push<(String, String)>(MaterialPageRoute(
-      builder: (_) => EditorScreen(path: saved, name: res.name, startWithSignature: true),
+      builder: (_) => EditorScreen(path: saved, name: name, startWithSignature: true),
     ));
     if (r == null || !mounted) return;
     await showDoneSheet(context, path: r.$1, name: r.$2, title: 'تم حفظ الملف الموقّع');
@@ -263,7 +283,7 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(height: 8),
           ListTile(
             leading: const CircleAvatar(child: Icon(Icons.photo_library)),
-            title: const Text('صور من المعرض'),
+            title: Text(isComputer ? 'صور من الكمبيوتر' : 'صور من المعرض'),
             subtitle: const Text('كل صورة تصبح صفحة'),
             onTap: () => Navigator.pop(ctx, 0),
           ),
@@ -281,12 +301,11 @@ class _HomeScreenState extends State<HomeScreen> {
     if (choice != 1 || !mounted) return;
     final res = await FilePicker.pickFile(
         type: FileType.custom, allowedExtensions: ['docx', 'xlsx', 'pptx', 'docm', 'xlsm', 'pptm']);
-    final path = res?.path;
-    if (path == null || !mounted) return;
-    final saved = await LocalLibrary.import(path, res!.name);
+    if (res == null || !mounted) return;
+    final (saved, name) = await LocalLibrary.importPicked(res);
     if (!mounted) return;
     Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => OfficeViewerScreen(path: saved, name: res.name, autoExport: true),
+      builder: (_) => OfficeViewerScreen(path: saved, name: name, autoExport: true),
     ));
   }
 
@@ -328,28 +347,39 @@ class _HomeScreenState extends State<HomeScreen> {
       type: FileType.custom,
       allowedExtensions: DocKind.pickerExtensions,
     );
-    final path = res?.path;
-    if (path == null) return;
+    if (res == null) return;
     // ننسخ الملف إلى مجلد التطبيق حتى يبقى متاحًا في "الملفات الأخيرة"
-    final saved = await LocalLibrary.import(path, res!.name);
-    _openPath(saved, name: res.name);
+    final (saved, name) = await LocalLibrary.importPicked(res);
+    if (mounted) _openPath(saved, name: name);
   }
 
   Future<void> _openExternal(String path) async {
-    final name = path.split(Platform.pathSeparator).last;
+    final name = baseName(path);
     final saved = await LocalLibrary.import(path, name);
     if (mounted) _openPath(saved, name: name);
   }
 
+  /// ملفات مسحوبة إلى النافذة
+  Future<void> _onDrop(DropDoneDetails d) async {
+    setState(() => _dragging = false);
+    for (final f in d.files.take(1)) {
+      final p = f.path;
+      final saved = p.isNotEmpty && !isWeb
+          ? await LocalLibrary.import(p, f.name)
+          : await LocalLibrary.importBytes(await f.readAsBytes(), f.name);
+      if (mounted) _openPath(saved, name: f.name);
+    }
+  }
+
   void _openPath(String path, {String? name}) {
-    if (!File(path).existsSync()) {
+    if (!Fs.exists(path)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('الملف غير موجود، ربما نُقل أو حُذف')),
       );
       prefs.removeRecent(path);
       return;
     }
-    final n = name ?? path.split(Platform.pathSeparator).last;
+    final n = name ?? baseName(path);
     final kind = DocKind.of(n);
     if (kind == DocKind.legacy || kind == DocKind.unknown) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -359,11 +389,55 @@ class _HomeScreenState extends State<HomeScreen> {
       ));
       return;
     }
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => kind == DocKind.pdf
-            ? ViewerScreen(path: path, name: n)
-            : OfficeViewerScreen(path: path, name: n),
+    final route = MaterialPageRoute<void>(
+      builder: (_) => kind == DocKind.pdf
+          ? ViewerScreen(key: ValueKey(path), path: path, name: n)
+          : OfficeViewerScreen(key: ValueKey(path), path: path, name: n),
+    );
+    final pane = _pane.currentState;
+    if (_wide && pane != null) {
+      setState(() => _current = path);
+      pane.pushAndRemoveUntil(route, (_) => false);
+    } else {
+      Navigator.of(context).push(route);
+    }
+  }
+
+  /// المساحة الرئيسية على الكمبيوتر قبل فتح أي ملف
+  Widget _welcome() {
+    final scheme = Theme.of(context).colorScheme;
+    return Scaffold(
+      body: Center(
+        child: InkWell(
+          borderRadius: BorderRadius.circular(28),
+          onTap: _pickFile,
+          child: Container(
+            width: 520,
+            padding: const EdgeInsets.all(40),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(28),
+              border: Border.all(color: scheme.primary.withValues(alpha: .45), width: 2),
+              color: scheme.primary.withValues(alpha: _dragging ? .12 : .04),
+            ),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Float3D(child: Icon(Icons.file_open_outlined, size: 84, color: scheme.primary)),
+              const SizedBox(height: 16),
+              Text('اسحب أي ملف وأفلته هنا',
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
+              const SizedBox(height: 6),
+              Text('PDF • وورد • إكسل • باوربوينت', style: TextStyle(color: scheme.outline)),
+              const SizedBox(height: 20),
+              FilledButton.icon(
+                onPressed: _pickFile,
+                icon: const Icon(Icons.folder_open),
+                label: const Text('أو اختر ملفًا (Ctrl+O)'),
+              ),
+              const SizedBox(height: 14),
+              Text(isWeb ? 'ملفاتك تبقى داخل متصفحك فقط ولا تُرفع لأي خادم' : 'ملفاتك تبقى على جهازك فقط',
+                  style: TextStyle(color: scheme.outline, fontSize: 12)),
+            ]),
+          ),
+        ),
       ),
     );
   }
@@ -388,7 +462,12 @@ class _HomeScreenState extends State<HomeScreen> {
             .where((f) => _filter == null || DocKind.of(f.name) == _filter)
             .where((f) => q.isEmpty || f.name.toLowerCase().contains(q))
             .toList();
-        return Scaffold(
+        final wide = MediaQuery.sizeOf(context).width >= 1000;
+        if (wide != _wide) {
+          _wide = wide;
+          FileActions.paneOpener = wide ? (p, n) => _openPath(p, name: n) : null;
+        }
+        final home = Scaffold(
           appBar: AppBar(
             title: const Text('قارئ الملفات'),
             actions: [
@@ -400,15 +479,26 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ],
           ),
-          floatingActionButton: FloatingActionButton.extended(
+          floatingActionButton: wide ? null : FloatingActionButton.extended(
             key: _kOpen,
             onPressed: _pickFile,
             icon: const Icon(Icons.folder_open),
             label: const Text('فتح ملف'),
           ),
-          body: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
+          body: _layout(wide, ListView(
+            padding: EdgeInsets.fromLTRB(16, 0, 16, wide ? 24 : 96),
             children: [
+              if (wide) ...[
+                const SizedBox(height: 4),
+                FilledButton.icon(
+                  key: _kOpen,
+                  style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+                  onPressed: _pickFile,
+                  icon: const Icon(Icons.folder_open),
+                  label: const Text('فتح ملف (Ctrl+O)'),
+                ),
+                const SizedBox(height: 14),
+              ],
               FadeSlideIn(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -532,15 +622,60 @@ class _HomeScreenState extends State<HomeScreen> {
                   index: 6 + i,
                   child: _RecentTile(
                     file: f,
+                    selected: wide && f.path == _current,
                     onOpen: _openPath,
                     onRemove: () => _removeRecent(f),
                   ),
                 ),
             ],
-          ),
+          )),
+        );
+        final withKeys = CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.keyO, control: true): _pickFile,
+          },
+          child: Focus(autofocus: true, child: home),
+        );
+        if (!isComputer) return withKeys;
+        return DropTarget(
+          onDragEntered: (_) => setState(() => _dragging = true),
+          onDragExited: (_) => setState(() => _dragging = false),
+          onDragDone: _onDrop,
+          child: Stack(children: [
+            withKeys,
+            if (_dragging && !wide)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: Container(
+                    color: scheme.primary.withValues(alpha: .15),
+                    alignment: Alignment.center,
+                    child: Text('أفلت الملف لفتحه',
+                        style: Theme.of(context).textTheme.headlineMedium),
+                  ),
+                ),
+              ),
+          ]),
         );
       },
     );
+  }
+
+  /// القائمة وحدها (موبايل) أو القائمة + الملف المفتوح بجانبها (كمبيوتر)
+  Widget _layout(bool wide, Widget list) {
+    if (!wide) return list;
+    final scheme = Theme.of(context).colorScheme;
+    return Row(children: [
+      SizedBox(width: 380, child: list),
+      VerticalDivider(width: 1, color: scheme.outlineVariant),
+      Expanded(
+        child: ClipRect(
+          child: Navigator(
+            key: _pane,
+            onGenerateRoute: (_) => MaterialPageRoute(builder: (_) => _welcome()),
+          ),
+        ),
+      ),
+    ]);
   }
 }
 
@@ -556,8 +691,9 @@ String _ago(DateTime t) {
 }
 
 class _RecentTile extends StatelessWidget {
-  const _RecentTile({required this.file, required this.onOpen, required this.onRemove});
+  const _RecentTile({required this.file, required this.onOpen, required this.onRemove, this.selected = false});
   final RecentFile file;
+  final bool selected;
   final void Function(String path, {String? name}) onOpen;
   final VoidCallback onRemove;
 
@@ -568,6 +704,7 @@ class _RecentTile extends StatelessWidget {
       maxAngle: 0.06,
       onTap: () => onOpen(file.path, name: file.name),
       child: Card(
+        color: selected ? Theme.of(context).colorScheme.primaryContainer : null,
         child: ListTile(
           contentPadding: const EdgeInsetsDirectional.only(start: 12, end: 4),
           leading: Container(
@@ -599,6 +736,8 @@ class _RecentTile extends StatelessWidget {
                   FileActions.whatsapp(context, file.path, file.name);
                 case 'share':
                   FileActions.share(file.path, file.name);
+                case 'save':
+                  FileActions.saveCopy(context, file.path, file.name);
                 case 'rename':
                   FileActions.rename(context, file.path, file.name);
                 case 'info':
@@ -607,13 +746,17 @@ class _RecentTile extends StatelessWidget {
                   onRemove();
               }
             },
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'open', child: ListTile(leading: Icon(Icons.folder_open), title: Text('فتح'))),
-              PopupMenuItem(value: 'whatsapp', child: ListTile(leading: Icon(Icons.chat, color: Color(0xFF25D366)), title: Text('إرسال واتساب'))),
-              PopupMenuItem(value: 'share', child: ListTile(leading: Icon(Icons.share), title: Text('مشاركة'))),
-              PopupMenuItem(value: 'rename', child: ListTile(leading: Icon(Icons.edit), title: Text('إعادة تسمية'))),
-              PopupMenuItem(value: 'info', child: ListTile(leading: Icon(Icons.info_outline), title: Text('معلومات الملف'))),
-              PopupMenuItem(value: 'remove', child: ListTile(leading: Icon(Icons.delete_outline, color: Color(0xFFD32F2F)), title: Text('حذف', style: TextStyle(color: Color(0xFFD32F2F))))),
+            itemBuilder: (_) => [
+              const PopupMenuItem(value: 'open', child: ListTile(leading: Icon(Icons.folder_open), title: Text('فتح'))),
+              if (isComputer)
+                PopupMenuItem(value: 'save', child: ListTile(leading: Icon(isWeb ? Icons.download : Icons.save_alt), title: Text(FileActions.saveLabel)))
+              else ...const [
+                PopupMenuItem(value: 'whatsapp', child: ListTile(leading: Icon(Icons.chat, color: Color(0xFF25D366)), title: Text('إرسال واتساب'))),
+                PopupMenuItem(value: 'share', child: ListTile(leading: Icon(Icons.share), title: Text('مشاركة'))),
+              ],
+              const PopupMenuItem(value: 'rename', child: ListTile(leading: Icon(Icons.edit), title: Text('إعادة تسمية'))),
+              const PopupMenuItem(value: 'info', child: ListTile(leading: Icon(Icons.info_outline), title: Text('معلومات الملف'))),
+              const PopupMenuItem(value: 'remove', child: ListTile(leading: Icon(Icons.delete_outline, color: Color(0xFFD32F2F)), title: Text('حذف', style: TextStyle(color: Color(0xFFD32F2F))))),
             ],
           ),
         ),
@@ -670,7 +813,9 @@ class _TaskGrid extends StatelessWidget {
       Row(children: [
         Expanded(child: card(1, Icons.draw, 'وقّع مستندًا', 'اختر الملف ثم وقّع', const [Color(0xFF1565C0), Color(0xFF42A5F5)], onSign)),
         const SizedBox(width: 10),
-        Expanded(child: card(2, Icons.document_scanner, 'امسح ورقة', 'بالكاميرا إلى PDF', const [Color(0xFF2E7D32), Color(0xFF66BB6A)], onScan)),
+        Expanded(child: isComputer
+            ? card(2, Icons.add_photo_alternate, 'صور إلى PDF', 'صور الأوراق بالألوان', const [Color(0xFF2E7D32), Color(0xFF66BB6A)], onScan)
+            : card(2, Icons.document_scanner, 'امسح ورقة', 'بالكاميرا إلى PDF', const [Color(0xFF2E7D32), Color(0xFF66BB6A)], onScan)),
       ]),
       const SizedBox(height: 10),
       Row(children: [

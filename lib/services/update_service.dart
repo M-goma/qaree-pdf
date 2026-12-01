@@ -1,16 +1,28 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:in_app_update/in_app_update.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
+
+import '../platform/env.dart';
 
 const kPackageId = 'com.qareepdf.reader';
 const kPrivacyUrl = 'https://m-goma.github.io/qaree-pdf/privacy.html';
 const kStoreUrl = 'https://play.google.com/store/apps/details?id=$kPackageId';
+
+/// صفحة تحميل نسخة الكمبيوتر ورابط نسخة المتصفح
+const kDownloadUrl = 'https://m-goma.github.io/qaree-pdf/download/';
+const kWebAppUrl = 'https://m-goma.github.io/qaree-pdf/app/';
 
 enum UpdateCheck { available, upToDate, unavailable }
 
 /// البحث عن تحديث من Google Play وتثبيته من داخل التطبيق
 class UpdateService {
   static Future<UpdateCheck> check() async {
+    if (isDesktop) return _checkDesktop();
+    if (isWeb) return UpdateCheck.upToDate; // نسخة المتصفح دائمًا أحدث إصدار
     try {
       final info = await InAppUpdate.checkForUpdate();
       return info.updateAvailability == UpdateAvailability.updateAvailable
@@ -22,8 +34,27 @@ class UpdateService {
     }
   }
 
+  /// نسخة الكمبيوتر: نقارن رقم الإصدار بملف صغير على صفحة التحميل
+  static Future<UpdateCheck> _checkDesktop() async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+    try {
+      final req = await client.getUrl(Uri.parse('${kDownloadUrl}version.json'));
+      final res = await req.close();
+      if (res.statusCode != 200) return UpdateCheck.unavailable;
+      final j = jsonDecode(await res.transform(utf8.decoder).join()) as Map<String, dynamic>;
+      final latest = (j['build'] as num).toInt();
+      final mine = int.tryParse((await PackageInfo.fromPlatform()).buildNumber) ?? 0;
+      return latest > mine ? UpdateCheck.available : UpdateCheck.upToDate;
+    } catch (_) {
+      return UpdateCheck.unavailable;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
   /// يفتح شاشة التحديث الرسمية من جوجل
   static Future<void> install() async {
+    if (isDesktop) return openUrl(kDownloadUrl);
     try {
       await InAppUpdate.performImmediateUpdate();
     } catch (_) {
@@ -32,6 +63,10 @@ class UpdateService {
   }
 
   static Future<void> openStore() async {
+    if (isComputer) {
+      await openUrl(kStoreUrl);
+      return;
+    }
     final market = Uri.parse('market://details?id=$kPackageId');
     if (!await launchUrl(market, mode: LaunchMode.externalApplication)) {
       await launchUrl(
@@ -77,10 +112,12 @@ class UpdateService {
       case UpdateCheck.unavailable:
         messenger.showSnackBar(
           SnackBar(
-            content: const Text(
-              'تعذّر البحث من داخل التطبيق. افتح صفحة التطبيق على Google Play.',
-            ),
-            action: SnackBarAction(label: 'فتح المتجر', onPressed: openStore),
+            content: Text(isDesktop
+                ? 'تعذّر البحث عن تحديث. تأكد من الاتصال بالإنترنت أو افتح صفحة التحميل.'
+                : 'تعذّر البحث من داخل التطبيق. افتح صفحة التطبيق على Google Play.'),
+            action: isDesktop
+                ? SnackBarAction(label: 'صفحة التحميل', onPressed: () => openUrl(kDownloadUrl))
+                : SnackBarAction(label: 'فتح المتجر', onPressed: openStore),
           ),
         );
     }

@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -12,6 +11,9 @@ import 'page_text.dart';
 import 'pdf_exporter.dart';
 import 'signature_pad.dart';
 import 'signature_store.dart';
+import '../platform/pdf_source.dart';
+import 'package:file_picker/file_picker.dart';
+import '../platform/env.dart';
 
 enum _Tool { move, pen, highlight, eraser, replace, text }
 
@@ -82,7 +84,7 @@ class _EditorScreenState extends State<EditorScreen> {
 
   Future<void> _open() async {
     try {
-      final d = await PdfDocument.openFile(widget.path);
+      final d = await openPdf(widget.path);
       setState(() {
         _doc = d;
         _page = _page.clamp(0, d.pages.length - 1);
@@ -569,7 +571,7 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   Future<void> _addSignature() async {
-    final file = await showModalBottomSheet<File>(
+    final file = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
       builder: (_) => const _SignaturePicker(),
@@ -1142,7 +1144,7 @@ class _SignaturePicker extends StatefulWidget {
 }
 
 class _SignaturePickerState extends State<_SignaturePicker> {
-  List<File>? _files;
+  List<String>? _files;
 
   @override
   void initState() {
@@ -1162,6 +1164,19 @@ class _SignaturePickerState extends State<_SignaturePicker> {
     if (png == null) return;
     final f = await SignatureStore.save(png);
     if (mounted) Navigator.pop(context, f);
+  }
+
+  Future<void> _fromImage() async {
+    final picked = await FilePicker.pickFile(type: FileType.image);
+    if (picked == null) return;
+    final path = await SignatureStore.saveFromImage(await picked.xFile.readAsBytes());
+    if (!mounted) return;
+    if (path == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('لم نجد توقيعًا واضحًا في الصورة. جرّب صورة بخلفية بيضاء.')));
+      return;
+    }
+    Navigator.pop(context, path);
   }
 
   @override
@@ -1184,10 +1199,9 @@ class _SignaturePickerState extends State<_SignaturePicker> {
                   child: ListTile(
                     title: SizedBox(
                       height: 56,
-                      child: Image.file(
+                      child: FsImage(
                         f,
                         fit: BoxFit.contain,
-                        alignment: Alignment.centerRight,
                       ),
                     ),
                     onTap: () => Navigator.pop(context, f),
@@ -1208,8 +1222,17 @@ class _SignaturePickerState extends State<_SignaturePicker> {
               ),
               onPressed: _new,
               icon: const Icon(Icons.add),
-              label: const Text('رسم توقيع جديد'),
+              label: Text(isComputer ? 'رسم توقيع جديد بالماوس' : 'رسم توقيع جديد'),
             ),
+            if (isComputer) ...[
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                onPressed: _fromImage,
+                icon: const Icon(Icons.image_outlined),
+                label: const Text('توقيع من صورة (ممسوحة أو مصوّرة)'),
+              ),
+            ],
           ],
         ),
       ),

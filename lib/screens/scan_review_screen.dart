@@ -1,9 +1,9 @@
-import 'dart:io';
-
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../main.dart';
+import '../platform/fs.dart';
+import '../platform/pdf_source.dart';
 import '../services/pdf_tools.dart';
 import '../ui/tour.dart';
 
@@ -112,7 +112,7 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
       await prefs.touchRecent(path, name, 1);
       for (final p in widget.images) {
         try {
-          if (p.contains('/scans/')) await File(p).delete();
+          if (p.contains('/scans/') || p.startsWith('/tmp/')) await Fs.delete(p);
         } catch (_) {}
       }
       if (mounted) Navigator.pop(context, (path, name));
@@ -203,7 +203,7 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
                               child: AnimatedRotation(
                                 turns: _quarters[i] / 4,
                                 duration: const Duration(milliseconds: 250),
-                                child: _preview(Image.file(File(_pages[i]), fit: BoxFit.contain)),
+                                child: _preview(FsImage(_pages[i], fit: BoxFit.contain)),
                               ),
                             ),
                           ),
