@@ -75,9 +75,10 @@ void main() {
     await tester.tap(find.text('الصفحات'));
     await wait(tester, 3500);
     await binding.takeScreenshot('04_pages');
-    await tester.pageBack();
-    await wait(tester, 1000);
-    await tester.pageBack();
+    // زر الرجوع في الهاتف (مرتين: من الصفحات ثم من الملف)
+    await tester.binding.handlePopRoute();
+    await wait(tester, 1200);
+    await tester.binding.handlePopRoute();
     await wait(tester, 1500);
 
     // 5) الإعدادات (الثيمات)
