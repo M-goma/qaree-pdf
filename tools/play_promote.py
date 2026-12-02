@@ -36,9 +36,20 @@ def main():
             "releaseNotes": [{"language": "ar", "text": notes}],
         }],
     }
-    edits.tracks().update(packageName=PACKAGE, editId=edit_id, track=target, body=body).execute()
-    edits.commit(packageName=PACKAGE, editId=edit_id).execute()
-    print(f"Version {version} is now on track '{target}' (Google may review it first).")
+    try:
+        edits.tracks().update(packageName=PACKAGE, editId=edit_id, track=target, body=body).execute()
+        edits.commit(packageName=PACKAGE, editId=edit_id).execute()
+        print(f"Version {version} is now on track '{target}' (Google may review it first).")
+    except Exception as e:
+        # تطبيق لم يُنشر بعد: جوجل تسمح فقط بمسودة، ويرسلها صاحب الحساب للمراجعة من Play Console
+        if "draft app" not in str(e):
+            raise
+        edit_id = edits.insert(packageName=PACKAGE, body={}).execute()["id"]
+        body["releases"][0]["status"] = "draft"
+        edits.tracks().update(packageName=PACKAGE, editId=edit_id, track=target, body=body).execute()
+        edits.commit(packageName=PACKAGE, editId=edit_id).execute()
+        print(f"DRAFT: version {version} was added to track '{target}' as a draft. "
+              "Open Play Console > Testing > Closed testing to review and roll it out.")
 
 
 if __name__ == "__main__":
