@@ -15,10 +15,11 @@ plugins {
 
 android {
     namespace = "com.qareepdf.qaree_pdf"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37 // مطلوب لمكتبة الإشعارات (لا يغيّر الأجهزة المدعومة)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -74,6 +75,7 @@ flutter {
 }
 
 dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     // الماسح الضوئي من Google (القص التلقائي وتحسين الصورة)
     implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0")
     // لتحميل إضافة الماسح من خدمات Google Play عند أول استخدام

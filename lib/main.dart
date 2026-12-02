@@ -13,6 +13,7 @@ import 'screens/onboarding_screen.dart';
 import 'ui/app_theme.dart';
 import 'services/prefs.dart';
 import 'platform/fs.dart';
+import 'services/reminders.dart';
 
 late final AppPrefs prefs;
 
@@ -32,6 +33,7 @@ Future<void> main([List<String> args = const []]) async {
     ], ofl);
   });
   prefs = await AppPrefs.load();
+  await Reminders.init();
   runApp(const QareeApp());
 }
 

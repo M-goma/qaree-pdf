@@ -208,3 +208,40 @@ class PagePixels {
     return (bg, Color.fromARGB(255, r2 ~/ k, g2 ~/ k, b2 ~/ k));
   }
 }
+
+/// نص الصفحة بترتيب القراءة الصحيح (للقراءة بصوت عالٍ)
+/// ملفات عربية كثيرة تخزّن الكلمة مقلوبة (بترتيب الرسم من اليسار)، فنكشف ذلك من أماكن الحروف ونعكسها
+Future<String> readablePageText(PdfPage page) async {
+  try {
+    final t = await page.loadStructuredText();
+    final s = t.fullText;
+    final rects = t.charRects;
+    final arabic = RegExp(r'[\u0621-\u065F\u0670-\u06D3\u0640]');
+    final out = StringBuffer();
+    var i = 0;
+    while (i < s.length) {
+      if (s[i].trim().isEmpty || !arabic.hasMatch(s[i])) {
+        // نجمع غير العربي كما هو (أرقام، إنجليزي، مسافات)
+        out.write(s[i]);
+        i++;
+        continue;
+      }
+      var j = i;
+      while (j < s.length && arabic.hasMatch(s[j])) {
+        j++;
+      }
+      var word = s.substring(i, j);
+      if (j - i >= 2 && j - 1 < rects.length) {
+        final a = rects[i], b = rects[j - 1];
+        final ax = (a.left + a.right) / 2, bx = (b.left + b.right) / 2;
+        // العربي يُقرأ من اليمين: أول حرف يجب أن يكون على يمين آخر حرف
+        if (ax < bx - 0.5) word = word.split('').reversed.join();
+      }
+      out.write(word);
+      i = j;
+    }
+    return out.toString();
+  } catch (_) {
+    return '';
+  }
+}

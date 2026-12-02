@@ -134,10 +134,13 @@ class AppPrefs extends ChangeNotifier {
           : s);
     }
     await _sp.setStringList(_kRecent, out);
-    final marks = _sp.getStringList('bookmarks_$oldPath');
-    if (marks != null) {
-      await _sp.setStringList('bookmarks_$newPath', marks);
-      await _sp.remove('bookmarks_$oldPath');
+    // العلامات والملاحظات تنتقل مع الملف
+    for (final k in ['bookmarks_', 'notes_']) {
+      final v = _sp.getStringList('$k$oldPath');
+      if (v != null) {
+        await _sp.setStringList('$k$newPath', v);
+        await _sp.remove('$k$oldPath');
+      }
     }
     notifyListeners();
   }
@@ -147,6 +150,13 @@ class AppPrefs extends ChangeNotifier {
     final raw = _sp.getStringList(_kRecent) ?? [];
     raw.insert(0, jsonEncode(f.toJson()));
     await _sp.setStringList(_kRecent, raw);
+    notifyListeners();
+  }
+
+  // ---------- بيانات مرتبطة بالملف (ملاحظات، تذكيرات) ----------
+  List<String> rawList(String key) => _sp.getStringList(key) ?? const [];
+  Future<void> setRawList(String key, List<String> v) async {
+    v.isEmpty ? await _sp.remove(key) : await _sp.setStringList(key, v);
     notifyListeners();
   }
 

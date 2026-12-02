@@ -10,6 +10,7 @@ import '../platform/fs.dart';
 import '../services/doc_kind.dart';
 import '../services/local_library.dart';
 import '../services/pdf_tools.dart';
+import '../services/reminders.dart';
 import '../services/prefs.dart';
 import '../services/update_service.dart';
 import '../ui/app_theme.dart';
@@ -17,6 +18,7 @@ import '../editor/editor_screen.dart';
 import '../ui/file_actions.dart';
 import '../ui/motion.dart';
 import '../ui/tour.dart';
+import 'file_tools.dart';
 import 'merge_screen.dart';
 import 'office_viewer_screen.dart';
 import 'scan_review_screen.dart';
@@ -99,6 +101,9 @@ class _HomeScreenState extends State<HomeScreen> {
           if (path != null) _openExternal(path);
         } catch (_) {}
       }
+      // ضغطة على إشعار تذكير بملف
+      Reminders.openRequest.addListener(_openFromReminder);
+      _openFromReminder();
       // على الكمبيوتر: ملف فُتح بالضغط المزدوج أو «فتح باستخدام»
       final arg = launchFile;
       launchFile = null;
@@ -362,6 +367,20 @@ class _HomeScreenState extends State<HomeScreen> {
     final name = baseName(path);
     final saved = await LocalLibrary.import(path, name);
     if (mounted) _openPath(saved, name: name);
+  }
+
+  void _openFromReminder() {
+    final p = Reminders.openRequest.value;
+    if (p == null || !mounted) return;
+    Reminders.openRequest.value = null;
+    final f = prefs.recentFiles.where((r) => r.path == p).firstOrNull;
+    _openPath(p, name: f?.name);
+  }
+
+  @override
+  void dispose() {
+    Reminders.openRequest.removeListener(_openFromReminder);
+    super.dispose();
   }
 
   /// ملفات مسحوبة إلى النافذة
@@ -743,6 +762,8 @@ class _RecentTile extends StatelessWidget {
                   FileActions.share(file.path, file.name);
                 case 'save':
                   FileActions.saveCopy(context, file.path, file.name);
+                case 'remind':
+                  showReminderSheet(context, file.path, file.name);
                 case 'rename':
                   FileActions.rename(context, file.path, file.name);
                 case 'info':
@@ -759,6 +780,8 @@ class _RecentTile extends StatelessWidget {
                 PopupMenuItem(value: 'whatsapp', child: ListTile(leading: Icon(Icons.chat, color: Color(0xFF25D366)), title: Text('إرسال واتساب'))),
                 PopupMenuItem(value: 'share', child: ListTile(leading: Icon(Icons.share), title: Text('مشاركة'))),
               ],
+              if (Reminders.supported)
+                const PopupMenuItem(value: 'remind', child: ListTile(leading: Icon(Icons.alarm_add), title: Text('ذكّرني بالملف'))),
               const PopupMenuItem(value: 'rename', child: ListTile(leading: Icon(Icons.edit), title: Text('إعادة تسمية'))),
               const PopupMenuItem(value: 'info', child: ListTile(leading: Icon(Icons.info_outline), title: Text('معلومات الملف'))),
               const PopupMenuItem(value: 'remove', child: ListTile(leading: Icon(Icons.delete_outline, color: Color(0xFFD32F2F)), title: Text('حذف', style: TextStyle(color: Color(0xFFD32F2F))))),

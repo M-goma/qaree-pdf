@@ -21,6 +21,18 @@ enum ScanColor {
 }
 
 /// الماسح المتقدم من Google غير متاح على هذا الجهاز (نعرض بديل الكاميرا)
+/// درجة تصغير حجم PDF
+enum CompressLevel {
+  light('تصغير خفيف', 'أعلى جودة، للطباعة', 2.2, 78),
+  balanced('متوازن (مقترح)', 'مناسب لواتساب والإيميل', 1.6, 62),
+  max('أقصى تصغير', 'للبوابات ذات الحد الصغير', 1.15, 45);
+
+  const CompressLevel(this.label, this.hint, this.scale, this.quality);
+  final String label, hint;
+  final double scale; // دقة الرسم بالنسبة لحجم الصفحة (1 = 72 نقطة في البوصة)
+  final int quality; // جودة JPEG
+}
+
 class ScannerUnavailable implements Exception {
   ScannerUnavailable(this.details);
   final String details;
@@ -169,6 +181,90 @@ class PdfTools {
     }
   }
 
+  /// تصغير حجم الملف: كل صفحة تُحفظ كصورة مضغوطة
+  /// يعيد (المسار، الاسم، الحجم قبل، الحجم بعد)
+  static Future<(String, String, int, int)> compress(
+    String sourcePath,
+    String name,
+    CompressLevel level, {
+    void Function(int done, int total)? onProgress,
+  }) async {
+    final before = Fs.size(sourcePath);
+    final src = await openPdf(sourcePath);
+    final docs = <PdfDocument>[src];
+    try {
+      final pages = <PdfPage>[];
+      for (var i = 0; i < src.pages.length; i++) {
+        final page = src.pages[i];
+        final w = (page.width * level.scale).round(), h = (page.height * level.scale).round();
+        final r = await page.render(fullWidth: w.toDouble(), fullHeight: h.toDouble(), backgroundColor: 0xFFFFFFFF);
+        if (r == null) throw PdfToolException('تعذّر تجهيز الصفحة ${i + 1}');
+        final bgra = Uint8List.fromList(r.pixels);
+        r.dispose();
+        final jpeg = await compute(_encodeJpeg, (bgra, w, h, level.quality));
+        final d = await PdfDocument.createFromJpegData(jpeg,
+            width: page.width, height: page.height, sourceName: 'c_${i}_${DateTime.now().microsecondsSinceEpoch}');
+        docs.add(d);
+        pages.add(d.pages.first);
+        onProgress?.call(i + 1, src.pages.length);
+      }
+      final base = name.replaceAll(RegExp(r'\.pdf$', caseSensitive: false), '');
+      final out = await LocalLibrary.newPath('$base (مصغّر).pdf');
+      await _write(pages, out, docs);
+      final after = Fs.size(out);
+      if (after >= before * 0.95) {
+        await Fs.delete(out);
+        throw PdfToolException('الملف صغير بالفعل ولا يمكن تصغيره أكثر بهذه الدرجة. جرّب «أقصى تصغير».');
+      }
+      return (out, baseName(out), before, after);
+    } finally {
+      for (final d in docs) {
+        await d.dispose();
+      }
+    }
+  }
+
+  /// تقسيم الملف: كل مجموعة صفحات (أرقام تبدأ من 1) تصبح ملفًا مستقلًا
+  static Future<List<(String, String)>> split(String sourcePath, String name, List<List<int>> groups) async {
+    final base = name.replaceAll(RegExp(r'\.pdf$', caseSensitive: false), '');
+    final out = <(String, String)>[];
+    for (final (i, g) in groups.indexed) {
+      final label = g.length == 1 ? 'صفحة ${g.first}' : 'صفحات ${g.first}-${g.last}';
+      final path = await LocalLibrary.newPath('$base - ${groups.length > 1 ? 'جزء ${i + 1} ' : ''}($label).pdf');
+      await rearrange(sourcePath, [for (final p in g) (p - 1, 0)], path);
+      out.add((path, baseName(path)));
+    }
+    return out;
+  }
+
+  /// يفهم نصًا مثل «1-3، 5، 7-9» → [[1,2,3],[5],[7,8,9]]
+  static List<List<int>>? parseRanges(String text, int pageCount) {
+    final western = text.replaceAllMapped(RegExp('[٠-٩]'), (m) => '${'٠١٢٣٤٥٦٧٨٩'.indexOf(m[0]!)}');
+    final parts = western.split(RegExp(r'[,،;؛\s]+')).where((p) => p.trim().isNotEmpty);
+    final groups = <List<int>>[];
+    for (final p in parts) {
+      final m = RegExp(r'^(\d+)[-–—](\d+)$').firstMatch(p.trim());
+      if (m != null) {
+        final a = int.parse(m[1]!), b = int.parse(m[2]!);
+        if (a < 1 || b > pageCount || a > b) return null;
+        groups.add([for (var i = a; i <= b; i++) i]);
+      } else {
+        final n = int.tryParse(p.trim());
+        if (n == null || n < 1 || n > pageCount) return null;
+        groups.add([n]);
+      }
+    }
+    return groups.isEmpty ? null : groups;
+  }
+
+  /// نسخة بدون كلمة سر (بعد فتح الملف بكلمة السر الصحيحة)
+  static Future<(String, String)> unlockedCopy(String sourcePath, String name, int pageCount) async {
+    final base = name.replaceAll(RegExp(r'\.pdf$', caseSensitive: false), '');
+    final out = await LocalLibrary.newPath('$base (بدون كلمة سر).pdf');
+    await rearrange(sourcePath, [for (var i = 0; i < pageCount; i++) (i, 0)], out);
+    return (out, baseName(out));
+  }
+
   static Future<void> _write(
     List<PdfPage> pages,
     String out,
@@ -180,6 +276,14 @@ class PdfTools {
     final bytes = await doc.encodePdf();
     await Fs.write(out, bytes);
   }
+}
+
+/// ضغط صورة الصفحة (BGRA) إلى JPEG في خيط منفصل
+Uint8List _encodeJpeg((Uint8List, int, int, int) a) {
+  final (bytes, w, h, q) = a;
+  final im = img.Image.fromBytes(
+      width: w, height: h, bytes: bytes.buffer, numChannels: 4, order: img.ChannelOrder.bgra);
+  return img.encodeJpg(im, quality: q);
 }
 
 /// يعمل في خيط منفصل حتى لا تتجمد الشاشة: يقرأ الصورة، يصحح اتجاهها، ويصغّرها

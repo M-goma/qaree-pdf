@@ -6,3 +6,4 @@
 -keep class com.google.android.gms.tasks.** { *; }
 -keep class com.qareepdf.qaree_pdf.** { *; }
 -dontwarn com.google.mlkit.**
+-keep class com.dexterous.** { *; }

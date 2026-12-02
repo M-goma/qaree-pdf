@@ -10,6 +10,7 @@ import '../screens/viewer_screen.dart';
 import '../platform/env.dart';
 import '../platform/fs.dart';
 import '../services/doc_kind.dart';
+import '../services/reminders.dart';
 import 'package:file_picker/file_picker.dart';
 
 /// إجراءات موحّدة على أي ملف: فتح، واتساب، مشاركة، طباعة، إعادة تسمية، معلومات
@@ -160,6 +161,7 @@ class FileActions {
     try {
       await Fs.rename(path, target);
       await prefs.renameRecent(path, target, newName);
+      await Reminders.moveFile(path, target, newName);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text('أصبح اسم ملف ${kind.label}: $newName')));

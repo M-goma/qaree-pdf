@@ -4,6 +4,10 @@ import 'package:pdfrx/pdfrx.dart';
 
 import '../platform/env.dart';
 import '../platform/pdf_source.dart';
+import '../services/file_notes.dart';
+import '../services/pdf_tools.dart';
+import '../services/reminders.dart';
+import 'file_tools.dart';
 
 import '../ui/file_actions.dart';
 import '../ui/tour.dart';
@@ -32,8 +36,169 @@ class _ViewerScreenState extends State<ViewerScreen> {
 
   int _page = 1;
   int _pageCount = 0;
-  late final PdfDocumentRef _ref = pdfRef(widget.path);
+  late final PdfDocumentRef _ref = pdfRef(widget.path, askPassword: _askPassword);
   PdfDocument? _doc; // للصفحات المصغّرة على الشاشة العريضة
+  bool _protected = false; // الملف محمي بكلمة سر
+  late List<FileNote> _notes = FileNotes.of(widget.path);
+  bool _addingNote = false;
+  ReadAloud? _reader;
+
+  // ---------- ملف محمي بكلمة سر ----------
+  int _pwTries = 0;
+  Future<String?> _askPassword() async {
+    if (!mounted) return null;
+    _protected = true;
+    final c = TextEditingController();
+    final wrong = _pwTries++ > 0;
+    return showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        icon: const Icon(Icons.lock_outline, size: 36),
+        title: const Text('الملف محمي بكلمة سر'),
+        content: TextField(
+          controller: c,
+          autofocus: true,
+          obscureText: true,
+          textDirection: TextDirection.ltr,
+          decoration: InputDecoration(
+            hintText: 'اكتب كلمة السر',
+            errorText: wrong ? 'كلمة السر غير صحيحة، حاول مرة أخرى' : null,
+            border: const OutlineInputBorder(),
+          ),
+          onSubmitted: (v) => Navigator.pop(ctx, v),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('فتح')),
+        ],
+      ),
+    );
+  }
+
+  // ---------- الملاحظات ----------
+  void _reloadNotes() => setState(() => _notes = FileNotes.of(widget.path));
+
+  Future<void> _openNotes() async {
+    final r = await showNotesSheet(context, widget.path);
+    if (!mounted) return;
+    if (r == 'add') {
+      setState(() => _addingNote = true);
+    } else if (r is FileNote) {
+      await _controller.goToPage(pageNumber: r.page);
+      if (mounted) _editNote(r);
+    }
+  }
+
+  Future<void> _placeNote(int page, double x, double y) async {
+    setState(() => _addingNote = false);
+    final r = await editNoteDialog(context);
+    if (r == null || r.$1.isEmpty) return;
+    await FileNotes.put(widget.path,
+        FileNote(id: '${DateTime.now().microsecondsSinceEpoch}', page: page, x: x, y: y, text: r.$1, color: r.$2));
+    _reloadNotes();
+  }
+
+  Future<void> _editNote(FileNote n) async {
+    final r = await editNoteDialog(context, note: n);
+    if (r == null) return;
+    if (r.$1.isEmpty) {
+      await FileNotes.remove(widget.path, n.id);
+    } else {
+      n
+        ..text = r.$1
+        ..color = r.$2;
+      await FileNotes.put(widget.path, n);
+    }
+    _reloadNotes();
+  }
+
+  bool _onTap(BuildContext context, PdfViewerController c, PdfViewerGeneralTapHandlerDetails d) {
+    if (!_addingNote || d.type != PdfViewerGeneralTapType.tap) return false;
+    final hit = c.getPdfPageHitTestResult(d.documentPosition, useDocumentLayoutCoordinates: true);
+    if (hit == null) return true;
+    final pg = hit.page;
+    final x = (hit.offset.x / pg.width).clamp(0.02, 0.98);
+    final y = (1 - hit.offset.y / pg.height).clamp(0.02, 0.98);
+    _placeNote(pg.pageNumber, x.toDouble(), y.toDouble());
+    return true;
+  }
+
+  List<Widget> _pageOverlays(BuildContext context, Rect rect, PdfPage page) => [
+        for (final n in _notes.where((n) => n.page == page.pageNumber))
+          Positioned(
+            left: n.x * rect.width - 15,
+            top: n.y * rect.height - 15,
+            child: PdfOverlayInteractionRegion(
+              onTap: (_) {
+                _editNote(n);
+                return true;
+              },
+              child: IgnorePointer(child: NotePin(note: n)),
+            ),
+          ),
+      ];
+
+  // ---------- أدوات الملف ----------
+  Future<void> _readAloud() async {
+    final doc = _doc;
+    if (doc == null) return;
+    final r = _reader ??= ReadAloud(document: doc, goToPage: (p) => _controller.goToPage(pageNumber: p));
+    setState(() {});
+    await r.start(_page);
+  }
+
+  void _closeReader() {
+    _reader?.stop();
+    _reader?.dispose();
+    setState(() => _reader = null);
+  }
+
+  Future<void> _compress() async {
+    final r = await Navigator.of(context, rootNavigator: isComputer)
+        .push<(String, String)>(MaterialPageRoute(builder: (_) => CompressScreen(path: widget.path, name: widget.name)));
+    if (r == null || !mounted) return;
+    FileActions.open(context, r.$1, r.$2);
+  }
+
+  Future<void> _split() async {
+    final doc = _doc;
+    if (doc == null) return;
+    if (doc.pages.length < 2) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('الملف صفحة واحدة فقط')));
+      return;
+    }
+    final groups = await showSplitDialog(context, doc.pages.length);
+    if (groups == null || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.showSnackBar(const SnackBar(content: Text('جارٍ تقسيم الملف...')));
+    try {
+      final files = await PdfTools.split(widget.path, widget.name, groups);
+      for (final f in files.reversed) {
+        await prefs.touchRecent(f.$1, f.$2, 1);
+      }
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(SnackBar(
+        content: Text('تم إنشاء ${files.length} ${files.length == 1 ? 'ملف' : 'ملفات'} في «الملفات الأخيرة»'),
+      ));
+    } on PdfToolException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
+  Future<void> _unlock() async {
+    final doc = _doc;
+    if (doc == null) return;
+    try {
+      final (path, name) = await PdfTools.unlockedCopy(widget.path, widget.name, doc.pages.length);
+      await prefs.touchRecent(path, name, 1);
+      if (mounted) await showDoneSheet(context, path: path, name: name, title: 'تم حفظ نسخة بدون كلمة سر');
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذّر حفظ النسخة')));
+      }
+    }
+  }
   bool _searching = false;
   final _kBar = GlobalKey(), _kMenu = GlobalKey();
 
@@ -74,6 +239,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
 
   @override
   void dispose() {
+    _reader?.dispose();
     prefs.touchRecent(widget.path, widget.name, _page);
     _searcher.removeListener(_onSearchUpdate);
     _searcher.dispose();
@@ -217,6 +383,8 @@ class _ViewerScreenState extends State<ViewerScreen> {
           children: [
             b(Icons.draw, 'توقيع', () => _openEditor(signature: true), primary: true),
             b(Icons.edit_note, 'تعديل النص', _openEditor),
+            b(Icons.sticky_note_2_outlined, 'ملاحظات${_notes.isEmpty ? '' : ' (${_notes.length})'}', _openNotes),
+            b(Icons.record_voice_over_outlined, 'قراءة بصوت', _readAloud),
             b(Icons.search, 'بحث (Ctrl+F)', () => setState(() => _searching = true)),
             b(Icons.view_carousel, 'الصفحات', _openPages),
             b(Icons.print, 'طباعة (Ctrl+P)', () => FileActions.printFile(context, widget.path, widget.name)),
@@ -298,6 +466,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
         child: Row(children: [
           item(Icons.draw, 'توقيع', () => _openEditor(signature: true)),
           item(Icons.edit_note, 'تعديل', _openEditor),
+          item(Icons.sticky_note_2_outlined, _notes.isEmpty ? 'ملاحظات' : 'ملاحظات ${_notes.length}', _openNotes),
           item(Icons.search, 'بحث', () => setState(() => _searching = true)),
           item(Icons.view_carousel, 'الصفحات', _openPages),
           item(Icons.share, 'مشاركة', _share),
@@ -379,12 +548,25 @@ class _ViewerScreenState extends State<ViewerScreen> {
             if (v == 'marks') _showBookmarks();
             if (v == 'info') FileActions.info(context, widget.path, widget.name);
             if (v == 'print') FileActions.printFile(context, widget.path, widget.name);
+            if (v == 'read') _readAloud();
+            if (v == 'remind') showReminderSheet(context, widget.path, widget.name);
+            if (v == 'compress') _compress();
+            if (v == 'split') _split();
+            if (v == 'unlock') _unlock();
           },
-          itemBuilder: (_) => const [
-            PopupMenuItem(value: 'goto', child: ListTile(leading: Icon(Icons.low_priority), title: Text('الانتقال إلى صفحة'))),
-            PopupMenuItem(value: 'marks', child: ListTile(leading: Icon(Icons.bookmarks), title: Text('العلامات المرجعية'))),
-            PopupMenuItem(value: 'print', child: ListTile(leading: Icon(Icons.print), title: Text('طباعة'))),
-            PopupMenuItem(value: 'info', child: ListTile(leading: Icon(Icons.info_outline), title: Text('معلومات الملف'))),
+          itemBuilder: (_) => [
+            const PopupMenuItem(value: 'read', child: ListTile(leading: Icon(Icons.record_voice_over_outlined), title: Text('قراءة بصوت عالٍ'))),
+            if (Reminders.supported)
+              const PopupMenuItem(value: 'remind', child: ListTile(leading: Icon(Icons.alarm_add), title: Text('ذكّرني بهذا الملف'))),
+            const PopupMenuItem(value: 'compress', child: ListTile(leading: Icon(Icons.compress), title: Text('تصغير حجم الملف'))),
+            const PopupMenuItem(value: 'split', child: ListTile(leading: Icon(Icons.call_split), title: Text('تقسيم الملف'))),
+            if (_protected)
+              const PopupMenuItem(value: 'unlock', child: ListTile(leading: Icon(Icons.lock_open), title: Text('حفظ نسخة بدون كلمة سر'))),
+            const PopupMenuDivider(),
+            const PopupMenuItem(value: 'goto', child: ListTile(leading: Icon(Icons.low_priority), title: Text('الانتقال إلى صفحة'))),
+            const PopupMenuItem(value: 'marks', child: ListTile(leading: Icon(Icons.bookmarks), title: Text('العلامات المرجعية'))),
+            const PopupMenuItem(value: 'print', child: ListTile(leading: Icon(Icons.print), title: Text('طباعة'))),
+            const PopupMenuItem(value: 'info', child: ListTile(leading: Icon(Icons.info_outline), title: Text('معلومات الملف'))),
           ],
         ),
       ],
@@ -403,6 +585,8 @@ class _ViewerScreenState extends State<ViewerScreen> {
           params: PdfViewerParams(
             backgroundColor: Colors.grey.shade300,
             pagePaintCallbacks: [_searcher.pageTextMatchPaintCallback],
+            pageOverlaysBuilder: _pageOverlays,
+            onGeneralTap: _onTap,
             onViewerReady: (document, controller) {
               setState(() {
                 _pageCount = document.pages.length;
@@ -422,7 +606,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
               child: Padding(
                 padding: EdgeInsets.all(24),
                 child: Text(
-                  'تعذّر فتح الملف. قد يكون تالفًا أو محميًا بكلمة مرور.',
+                  'تعذّر فتح الملف. قد يكون تالفًا، أو كلمة السر غير صحيحة.',
                   textAlign: TextAlign.center,
                 ),
               ),
@@ -439,6 +623,47 @@ class _ViewerScreenState extends State<ViewerScreen> {
                     ? ColorFiltered(colorFilter: _invert, child: viewer)
                     : viewer,
               ),
+              if (_addingNote)
+                Positioned(
+                  top: 12,
+                  left: 12,
+                  right: 12,
+                  child: Material(
+                    color: const Color(0xFFFFEB3B),
+                    elevation: 6,
+                    borderRadius: BorderRadius.circular(14),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
+                      child: Row(children: [
+                        const Icon(Icons.touch_app, color: Colors.black87),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            isComputer ? 'اضغط على المكان الذي تريد وضع الملاحظة فيه' : 'المس المكان الذي تريد وضع الملاحظة فيه',
+                            style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () => setState(() => _addingNote = false),
+                          child: const Text('إلغاء', style: TextStyle(color: Colors.black87)),
+                        ),
+                      ]),
+                    ),
+                  ),
+                ),
+              if (_reader != null)
+                Positioned(
+                  bottom: 60,
+                  left: 12,
+                  right: 12,
+                  child: Center(
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Flexible(child: ReadAloudBar(r: _reader!)),
+                      const SizedBox(width: 6),
+                      IconButton.filledTonal(tooltip: 'إغلاق', onPressed: _closeReader, icon: const Icon(Icons.close)),
+                    ]),
+                  ),
+                ),
               if (_pageCount > 0)
                 Positioned(
                   bottom: 16,

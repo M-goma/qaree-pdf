@@ -5,6 +5,8 @@ import 'package:file_picker/file_picker.dart';
 import '../main.dart';
 import '../platform/env.dart';
 import '../platform/fs.dart';
+import 'file_notes.dart';
+import 'reminders.dart';
 
 /// نسخة محلية من الملفات المفتوحة، حتى تعمل "الملفات الأخيرة" دائمًا
 class LocalLibrary {
@@ -71,6 +73,8 @@ class LocalLibrary {
   /// يحذف الملف من القائمة ومن مجلد التطبيق (النسخة الأصلية على الجهاز لا تتأثر)
   static Future<void> remove(String path) async {
     await prefs.removeRecent(path);
+    await FileNotes.clear(path);
+    await Reminders.cancelFor(path);
     try {
       final dir = await _dir();
       if (path.startsWith(dir)) await Fs.delete(path);

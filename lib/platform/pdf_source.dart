@@ -5,16 +5,37 @@ import 'package:pdfrx/pdfrx.dart';
 
 import 'fs.dart';
 
-/// يفتح ملف PDF من مساره على أي منصة (على الويب يُقرأ من مخزن المتصفح)
-Future<PdfDocument> openPdf(String path) async => kIsWeb
-    ? PdfDocument.openData(await Fs.read(path), sourceName: path)
-    : PdfDocument.openFile(path);
+/// كلمات سر الملفات المحمية (في الذاكرة فقط أثناء فتح التطبيق، ولا تُحفظ أبدًا)
+class PdfPasswords {
+  static final _map = <String, String>{};
+  static String? of(String path) => _map[path];
+  static void set(String path, String pw) => _map[path] = pw;
+  static bool isProtected(String path) => _map.containsKey(path);
+}
 
-/// مرجع للعارض
-PdfDocumentRef pdfRef(String path) => kIsWeb
-    ? PdfDocumentRefByLoader((_) => openPdf(path),
-        key: PdfDocumentRefKey(path, [Fs.modified(path)?.millisecondsSinceEpoch]))
-    : PdfDocumentRefFile(path);
+/// يفتح ملف PDF من مساره على أي منصة (على الويب يُقرأ من مخزن المتصفح)
+Future<PdfDocument> openPdf(String path) async {
+  final pw = PdfPasswords.of(path);
+  PdfPasswordProvider? provider = pw == null ? null : () => pw;
+  return kIsWeb
+      ? PdfDocument.openData(await Fs.read(path), sourceName: path, passwordProvider: provider)
+      : PdfDocument.openFile(path, passwordProvider: provider);
+}
+
+/// مرجع للعارض. [askPassword] يُستدعى لو الملف محمي بكلمة سر
+PdfDocumentRef pdfRef(String path, {Future<String?> Function()? askPassword}) {
+  Future<String?> provider() async {
+    final pw = await askPassword?.call();
+    if (pw != null) PdfPasswords.set(path, pw);
+    return pw;
+  }
+
+  return kIsWeb
+      ? PdfDocumentRefByLoader(
+          (_) async => PdfDocument.openData(await Fs.read(path), sourceName: path, passwordProvider: provider),
+          key: PdfDocumentRefKey(path, [Fs.modified(path)?.millisecondsSinceEpoch]))
+      : PdfDocumentRefFile(path, passwordProvider: provider);
+}
 
 /// صورة من ملف على أي منصة
 class FsImage extends StatelessWidget {
