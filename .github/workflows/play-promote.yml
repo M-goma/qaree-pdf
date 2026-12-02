@@ -1,0 +1,23 @@
+name: play-promote
+# Push إلى الفرع play-promote ينقل الإصدار المكتوب في distribution/promote.txt إلى الاختبار المغلق.
+on:
+  push:
+    branches: [play-promote]
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --quiet google-api-python-client google-auth
+      - name: Promote release
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          export PROMOTE_VERSION_CODE=$(cut -d' ' -f1 distribution/promote.txt)
+          export PROMOTE_TRACK=$(cut -s -d' ' -f2 distribution/promote.txt)
+          export PROMOTE_TRACK=${PROMOTE_TRACK:-alpha}
+          python tools/play_promote.py
