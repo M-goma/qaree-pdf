@@ -23,6 +23,12 @@
   #tabs { position: fixed; bottom: 0; left: 0; right: 0; height: 48px; display: flex; gap: 6px; padding: 7px 8px; overflow-x: auto; background: #f1f3f4; border-top: 1px solid #d6d6d6; direction: rtl; }
   .tab { flex: none; padding: 6px 14px; border-radius: 9px; background: #fff; font-size: 13px; border: none; font-family: inherit; }
   .tab.on { background: var(--accent); color: #fff; font-weight: 700; }
+  /* تحديد خلايا إكسل وحساب المجموع */
+  #sheet td.sel { background: #d2e3fc !important; outline: 1px solid #1a73e8; }
+  #sheet td { -webkit-user-select: none; user-select: none; }
+  #sumbar { position: fixed; bottom: 48px; left: 0; right: 0; display: none; flex-wrap: wrap; row-gap: 2px; gap: 4px 12px; justify-content: center; align-items: center; padding: 8px 10px; background: #fff; border-top: 1px solid #d6d6d6; direction: rtl; font-size: 13px; color: #333; box-shadow: 0 -2px 8px rgba(0,0,0,.08); z-index: 5; }
+  #sumbar b { color: #1d7a45; font-variant-numeric: tabular-nums; }
+  #sumbar button { border: none; background: #eee; border-radius: 8px; padding: 4px 10px; font-family: inherit; }
   /* PowerPoint */
   #slides { padding: 10px 0; }
   #slides .pptx-preview-wrapper { height: auto !important; overflow: visible !important; background: transparent !important; }
@@ -81,7 +87,8 @@
   function renderXlsx(buf) {
     wb = XLSX.read(buf, { type: 'array', cellDates: true });
     const out = document.getElementById('out');
-    out.innerHTML = '<div id="sheet"></div><div id="tabs"></div>';
+    out.innerHTML = '<div id="sheet"></div><div id="sumbar"></div><div id="tabs"></div>';
+    initSelection();
     const tabs = document.getElementById('tabs');
     wb.SheetNames.forEach((n, i) => {
       const b = document.createElement('button');
@@ -96,6 +103,7 @@
     const el = document.getElementById('sheet');
     const html = XLSX.utils.sheet_to_html(ws, { header: '', footer: '' });
     el.innerHTML = html;
+    clearSel();
     const views = (wb.Workbook && wb.Workbook.Views) || [];
     const rtl = (ws['!rtl']) || (views[0] && views[0].RTL) || hasArabic(el.textContent);
     el.className = rtl ? 'rtl' : 'ltr';
@@ -103,6 +111,66 @@
     el.querySelectorAll('td').forEach((td) => { if (td.getAttribute('data-t') === 'n') td.classList.add('num'); });
     document.querySelectorAll('.tab').forEach((t, k) => t.classList.toggle('on', k === i));
     post({ type: 'part', index: i, total: wb.SheetNames.length, name: wb.SheetNames[i] });
+  }
+
+  // ---------- تحديد خلايا وحساب المجموع (مثل شريط الحالة في إكسل) ----------
+  let anchor = null, dragging = false;
+  function cellPos(td) { return [td.parentElement.rowIndex, td.cellIndex]; }
+  function cellNumber(td) {
+    const v = td.getAttribute('data-v');
+    if (td.getAttribute('data-t') === 'n' && v !== null && v !== '' && !isNaN(+v)) return +v;
+    const t = (td.textContent || '').replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[,٬\s]/g, '').replace('٫', '.');
+    return t !== '' && !isNaN(+t) ? +t : null;
+  }
+  function fmt(n) { return (Math.round(n * 100) / 100).toLocaleString('en-US'); }
+  function selectRange(a, b) {
+    const sheet = document.getElementById('sheet');
+    const [r1, c1] = cellPos(a), [r2, c2] = cellPos(b);
+    const rs = Math.min(r1, r2), re = Math.max(r1, r2), cs = Math.min(c1, c2), ce = Math.max(c1, c2);
+    let sum = 0, cnt = 0, nums = 0, mn = Infinity, mx = -Infinity;
+    sheet.querySelectorAll('td').forEach((td) => {
+      const [r, c] = cellPos(td);
+      const on = r >= rs && r <= re && c >= cs && c <= ce;
+      td.classList.toggle('sel', on);
+      if (!on) return;
+      if ((td.textContent || '').trim() !== '') cnt++;
+      const n = cellNumber(td);
+      if (n !== null) { sum += n; nums++; mn = Math.min(mn, n); mx = Math.max(mx, n); }
+    });
+    const bar = document.getElementById('sumbar');
+    if (nums === 0) { bar.innerHTML = 'عدد الخلايا: <b>' + cnt + '</b> <button id="clr">إلغاء</button>'; }
+    else bar.innerHTML = 'المجموع: <b>' + fmt(sum) + '</b> المتوسط: <b>' + fmt(sum / nums) + '</b> العدد: <b>' + nums + '</b>' +
+      (nums > 1 ? ' الأكبر: <b>' + fmt(mx) + '</b> الأصغر: <b>' + fmt(mn) + '</b>' : '') + ' <button id="clr">إلغاء</button>';
+    bar.style.display = 'flex';
+    document.getElementById('clr').onclick = clearSel;
+  }
+  function clearSel() {
+    anchor = null;
+    document.querySelectorAll('#sheet td.sel').forEach((td) => td.classList.remove('sel'));
+    const bar = document.getElementById('sumbar'); if (bar) bar.style.display = 'none';
+  }
+  function initSelection() {
+    const sheet = document.getElementById('sheet');
+    // ماوس: اضغط واسحب، أو Shift+ضغطة. لمس: اضغط خلية ثم خلية أخرى لتحديد النطاق بينهما
+    sheet.addEventListener('pointerdown', (e) => {
+      const td = e.target.closest('td'); if (!td) return;
+      if (e.pointerType === 'mouse') {
+        if (e.shiftKey && anchor) { selectRange(anchor, td); return; }
+        anchor = td; dragging = true; selectRange(td, td);
+      }
+    });
+    sheet.addEventListener('pointerover', (e) => {
+      if (!dragging || !anchor) return;
+      const td = e.target.closest('td'); if (td) selectRange(anchor, td);
+    });
+    window.addEventListener('pointerup', () => { dragging = false; });
+    let tapState = 0;
+    sheet.addEventListener('click', (e) => {
+      if (window.matchMedia('(pointer: fine)').matches) return; // الماوس يُعالج بالأعلى
+      const td = e.target.closest('td'); if (!td) return;
+      if (tapState === 1 && anchor && anchor !== td) { selectRange(anchor, td); tapState = 0; }
+      else { anchor = td; selectRange(td, td); tapState = 1; }
+    });
   }
 
   // ---------- PowerPoint ----------
