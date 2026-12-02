@@ -1,0 +1,21 @@
+name: play-images
+# Push إلى الفرع play-images يرفع صور صفحة المتجر فقط (أيقونة + صورة مميزة + لقطات) من store/play.
+# لا يغيّر الاسم ولا الوصفين، ولا ينشئ أي إصدار.
+on:
+  push:
+    branches: [play-images]
+
+jobs:
+  images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --quiet google-api-python-client google-auth
+      - name: Upload listing images (default language)
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          LISTING_LANG: default
+        run: python tools/play_listing_images.py store/play
