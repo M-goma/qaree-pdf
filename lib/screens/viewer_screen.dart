@@ -9,6 +9,7 @@ import '../services/pdf_tools.dart';
 import '../services/reminders.dart';
 import 'convert_screen.dart';
 import 'file_tools.dart';
+import 'read_aloud.dart';
 
 import '../ui/file_actions.dart';
 import '../ui/tour.dart';
