@@ -18,12 +18,12 @@ import '../editor/editor_screen.dart';
 import '../ui/file_actions.dart';
 import '../ui/motion.dart';
 import '../ui/tour.dart';
+import 'convert_screen.dart';
 import 'file_tools.dart';
 import 'merge_screen.dart';
 import 'office_viewer_screen.dart';
 import 'scan_review_screen.dart';
 import 'settings_screen.dart';
-import 'viewer_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -59,8 +59,8 @@ class _HomeScreenState extends State<HomeScreen> {
               body: 'صوّر أي ورقة فتتحول لملف PDF واضح بالألوان، وراجع الصفحات قبل الحفظ.'),
       TourStep(key: _kMerge, icon: Icons.merge_type, title: 'ادمج عدة ملفات',
           body: 'اجمع أكثر من ملف PDF في ملف واحد، ورتّبها بالسحب.'),
-      TourStep(key: _kConvert, icon: Icons.transform, title: 'حوّل إلى PDF',
-          body: 'من صور المعرض، أو من ملفات وورد وإكسل وباوربوينت بنفس شكلها.'),
+      TourStep(key: _kConvert, icon: Icons.transform, title: 'حوّل الملفات',
+          body: 'إلى PDF من الصور ووورد وإكسل وباوربوينت، ومن PDF إلى Word أو Markdown أو LaTeX.'),
       TourStep(key: _kOpen, icon: Icons.folder_open, radius: 22, title: 'افتح أي ملف',
           body: isComputer
               ? 'PDF أو وورد أو إكسل أو باوربوينت. أو اسحب الملف من أي مجلد وأفلته في النافذة. اختصار: Ctrl+O.'
@@ -289,7 +289,7 @@ class _HomeScreenState extends State<HomeScreen> {
       showDragHandle: true,
       builder: (ctx) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text('حوّل إلى PDF', style: Theme.of(ctx).textTheme.titleMedium),
+          Text('حوّل الملفات', style: Theme.of(ctx).textTheme.titleMedium),
           const SizedBox(height: 8),
           ListTile(
             leading: const CircleAvatar(child: Icon(Icons.photo_library)),
@@ -303,11 +303,19 @@ class _HomeScreenState extends State<HomeScreen> {
             subtitle: const Text('يُحفظ كـ PDF بنفس الشكل'),
             onTap: () => Navigator.pop(ctx, 1),
           ),
+          const Divider(indent: 16, endIndent: 16),
+          ListTile(
+            leading: const CircleAvatar(child: Icon(Icons.transform)),
+            title: const Text('من PDF إلى Word أو Markdown أو LaTeX'),
+            subtitle: const Text('للتعديل في وورد أو للمواقع والأبحاث'),
+            onTap: () => Navigator.pop(ctx, 2),
+          ),
           const SizedBox(height: 12),
         ]),
       ),
     );
     if (choice == 0) return _images();
+    if (choice == 2) return _fromPdf();
     if (choice != 1 || !mounted) return;
     final res = await FilePicker.pickFile(
         type: FileType.custom, allowedExtensions: ['docx', 'xlsx', 'pptx', 'docm', 'xlsm', 'pptm']);
@@ -317,6 +325,17 @@ class _HomeScreenState extends State<HomeScreen> {
     Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => OfficeViewerScreen(path: saved, name: name, autoExport: true),
     ));
+  }
+
+  /// تحويل ملف PDF إلى Word وغيره
+  Future<void> _fromPdf() async {
+    final res = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['pdf']);
+    if (res == null || !mounted) return;
+    final (saved, name) = await LocalLibrary.importPicked(res);
+    if (!mounted) return;
+    final r = await Navigator.of(context)
+        .push<(String, String)>(MaterialPageRoute(builder: (_) => ConvertScreen(path: saved, name: name)));
+    if (r != null && mounted) _openPath(r.$1, name: r.$2);
   }
 
   /// إزالة من القائمة مع إمكانية التراجع
@@ -414,9 +433,7 @@ class _HomeScreenState extends State<HomeScreen> {
       return;
     }
     final route = MaterialPageRoute<void>(
-      builder: (_) => kind == DocKind.pdf
-          ? ViewerScreen(key: ValueKey(path), path: path, name: n)
-          : OfficeViewerScreen(key: ValueKey(path), path: path, name: n),
+      builder: (_) => FileActions.screenFor(path, n, key: ValueKey(path)),
     );
     final pane = _pane.currentState;
     if (_wide && pane != null) {
@@ -736,11 +753,11 @@ class _RecentTile extends StatelessWidget {
             height: 44,
             decoration: BoxDecoration(color: kind.color, borderRadius: BorderRadius.circular(12)),
             alignment: Alignment.center,
-            child: Text(kind.badge,
+            child: Text(DocKind.badgeOf(file.name),
                 style: TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.w800,
-                    fontSize: kind.badge.length > 1 ? 11 : 16)),
+                    fontSize: DocKind.badgeOf(file.name).length > 1 ? 11 : 16)),
           ),
           title: Text(file.name,
               maxLines: 1,
@@ -849,7 +866,7 @@ class _TaskGrid extends StatelessWidget {
       Row(children: [
         Expanded(child: card(3, Icons.merge_type, 'ادمج ملفات', 'عدة ملفات في واحد', const [Color(0xFF6A1B9A), Color(0xFFAB47BC)], onMerge)),
         const SizedBox(width: 10),
-        Expanded(child: card(4, Icons.transform, 'حوّل إلى PDF', 'صور / وورد / إكسل', const [Color(0xFFD24726), Color(0xFFFF8A65)], onConvert)),
+        Expanded(child: card(4, Icons.transform, 'حوّل الملفات', 'إلى PDF أو إلى Word', const [Color(0xFFD24726), Color(0xFFFF8A65)], onConvert)),
       ]),
     ]);
   }

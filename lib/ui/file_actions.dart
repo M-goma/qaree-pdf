@@ -6,6 +6,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../main.dart';
 import '../screens/office_viewer_screen.dart';
+import '../screens/text_viewer_screen.dart';
 import '../screens/viewer_screen.dart';
 import '../platform/env.dart';
 import '../platform/fs.dart';
@@ -27,13 +28,15 @@ class FileActions {
       pane(path, name);
       return;
     }
-    final kind = DocKind.of(name);
-    Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => kind == DocKind.pdf
-          ? ViewerScreen(path: path, name: name)
-          : OfficeViewerScreen(path: path, name: name),
-    ));
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => screenFor(path, name)));
   }
+
+  /// الشاشة المناسبة لنوع الملف
+  static Widget screenFor(String path, String name, {Key? key}) => switch (DocKind.of(name)) {
+        DocKind.pdf => ViewerScreen(key: key, path: path, name: name),
+        DocKind.text => TextViewerScreen(key: key, path: path, name: name),
+        _ => OfficeViewerScreen(key: key, path: path, name: name),
+      };
 
   static Future<void> share(String path, String name) => SharePlus.instance.share(
         ShareParams(files: [XFile(path)], fileNameOverrides: [name]),

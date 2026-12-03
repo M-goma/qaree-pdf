@@ -7,6 +7,7 @@ import '../platform/pdf_source.dart';
 import '../services/file_notes.dart';
 import '../services/pdf_tools.dart';
 import '../services/reminders.dart';
+import 'convert_screen.dart';
 import 'file_tools.dart';
 
 import '../ui/file_actions.dart';
@@ -157,6 +158,13 @@ class _ViewerScreenState extends State<ViewerScreen> {
   Future<void> _compress() async {
     final r = await Navigator.of(context, rootNavigator: isComputer)
         .push<(String, String)>(MaterialPageRoute(builder: (_) => CompressScreen(path: widget.path, name: widget.name)));
+    if (r == null || !mounted) return;
+    FileActions.open(context, r.$1, r.$2);
+  }
+
+  Future<void> _convert() async {
+    final r = await Navigator.of(context, rootNavigator: isComputer)
+        .push<(String, String)>(MaterialPageRoute(builder: (_) => ConvertScreen(path: widget.path, name: widget.name)));
     if (r == null || !mounted) return;
     FileActions.open(context, r.$1, r.$2);
   }
@@ -385,6 +393,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
             b(Icons.edit_note, 'تعديل النص', _openEditor),
             b(Icons.sticky_note_2_outlined, 'ملاحظات${_notes.isEmpty ? '' : ' (${_notes.length})'}', _openNotes),
             b(Icons.record_voice_over_outlined, 'قراءة بصوت', _readAloud),
+            b(Icons.transform, 'تحويل إلى Word', _convert),
             b(Icons.search, 'بحث (Ctrl+F)', () => setState(() => _searching = true)),
             b(Icons.view_carousel, 'الصفحات', _openPages),
             b(Icons.print, 'طباعة (Ctrl+P)', () => FileActions.printFile(context, widget.path, widget.name)),
@@ -552,12 +561,14 @@ class _ViewerScreenState extends State<ViewerScreen> {
             if (v == 'remind') showReminderSheet(context, widget.path, widget.name);
             if (v == 'compress') _compress();
             if (v == 'split') _split();
+            if (v == 'convert') _convert();
             if (v == 'unlock') _unlock();
           },
           itemBuilder: (_) => [
             const PopupMenuItem(value: 'read', child: ListTile(leading: Icon(Icons.record_voice_over_outlined), title: Text('قراءة بصوت عالٍ'))),
             if (Reminders.supported)
               const PopupMenuItem(value: 'remind', child: ListTile(leading: Icon(Icons.alarm_add), title: Text('ذكّرني بهذا الملف'))),
+            const PopupMenuItem(value: 'convert', child: ListTile(leading: Icon(Icons.transform), title: Text('تحويل إلى Word أو Markdown أو LaTeX'))),
             const PopupMenuItem(value: 'compress', child: ListTile(leading: Icon(Icons.compress), title: Text('تصغير حجم الملف'))),
             const PopupMenuItem(value: 'split', child: ListTile(leading: Icon(Icons.call_split), title: Text('تقسيم الملف'))),
             if (_protected)
