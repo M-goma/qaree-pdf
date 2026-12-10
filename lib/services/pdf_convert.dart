@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
 import 'package:pdfrx/pdfrx.dart';
 
+import '../editor/page_text.dart';
 import '../platform/env.dart';
 import '../platform/fs.dart';
 import '../platform/pdf_source.dart';
@@ -230,9 +231,11 @@ class PdfConvert {
       var word = s.substring(i, j);
       if (j - i >= 2 && j - 1 < rects.length) {
         final ra = rects[i], rb = rects[j - 1];
-        if ((ra.left + ra.right) / 2 < (rb.left + rb.right) / 2 - 0.5) {
-          word = word.split('').reversed.join();
-        }
+        final rev = (ra.left + ra.right) / 2 < (rb.left + rb.right) / 2 - 0.5;
+        final idx = [for (var k = i; k < j; k++) k];
+        final order = rev ? idx.reversed.toList() : idx;
+        word = fixLamAlef([for (final k in order) s[k]], [for (final k in order) (rects[k].left + rects[k].right) / 2],
+            [for (final k in order) rects[k].right - rects[k].left]);
       }
       out.write(word);
       i = j;

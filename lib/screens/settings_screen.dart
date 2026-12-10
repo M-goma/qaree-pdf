@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:share_plus/share_plus.dart';
@@ -5,6 +6,7 @@ import 'package:share_plus/share_plus.dart';
 import '../editor/signature_store.dart';
 import '../platform/env.dart';
 import '../services/app_lock.dart';
+import '../services/backup.dart';
 import '../platform/pdf_source.dart';
 import '../main.dart';
 import '../services/update_service.dart';
@@ -135,6 +137,41 @@ class SettingsScreen extends StatelessWidget {
               ),
             ],
             const _Header('البيانات'),
+            ListTile(
+              leading: const Icon(Icons.backup_outlined),
+              title: const Text('حفظ نسخة احتياطية'),
+              subtitle: const Text('كل ملفاتك وتوقيعاتك وملاحظاتك ومجلداتك في ملف واحد'),
+              onTap: () async {
+                final messenger = ScaffoldMessenger.of(context);
+                messenger.showSnackBar(const SnackBar(content: Text('جارٍ تجهيز النسخة الاحتياطية...')));
+                try {
+                  final n = await Backup.export();
+                  messenger.hideCurrentSnackBar();
+                  if (n != null) {
+                    messenger.showSnackBar(SnackBar(content: Text('تم حفظ نسخة احتياطية فيها $n ${n == 1 ? 'ملف' : 'ملفات'}')));
+                  }
+                } catch (_) {
+                  messenger.hideCurrentSnackBar();
+                  messenger.showSnackBar(const SnackBar(content: Text('تعذّر حفظ النسخة الاحتياطية')));
+                }
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.restore),
+              title: const Text('استعادة من نسخة احتياطية'),
+              subtitle: const Text('على موبايل جديد أو بعد إعادة تثبيت التطبيق'),
+              onTap: () async {
+                final messenger = ScaffoldMessenger.of(context);
+                final res = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['zip']);
+                if (res == null) return;
+                try {
+                  final n = await Backup.restore(await res.xFile.readAsBytes());
+                  messenger.showSnackBar(SnackBar(content: Text('تمت استعادة $n ${n == 1 ? 'ملف' : 'ملفات'} ✅')));
+                } catch (_) {
+                  messenger.showSnackBar(const SnackBar(content: Text('هذا ليس ملف نسخة احتياطية من «قارئ الملفات»')));
+                }
+              },
+            ),
             ListTile(
               leading: const Icon(Icons.draw),
               title: const Text('التوقيعات المحفوظة'),

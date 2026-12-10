@@ -235,7 +235,11 @@ Future<String> readablePageText(PdfPage page) async {
         final a = rects[i], b = rects[j - 1];
         final ax = (a.left + a.right) / 2, bx = (b.left + b.right) / 2;
         // العربي يُقرأ من اليمين: أول حرف يجب أن يكون على يمين آخر حرف
-        if (ax < bx - 0.5) word = word.split('').reversed.join();
+        final rev = ax < bx - 0.5;
+        final idx = [for (var k = i; k < j; k++) k];
+        final order = rev ? idx.reversed.toList() : idx;
+        word = fixLamAlef([for (final k in order) s[k]], [for (final k in order) (rects[k].left + rects[k].right) / 2],
+            [for (final k in order) rects[k].right - rects[k].left]);
       }
       out.write(word);
       i = j;
@@ -244,4 +248,20 @@ Future<String> readablePageText(PdfPage page) async {
   } catch (_) {
     return '';
   }
+}
+
+/// حرفان مرسومان كشكل واحد («لا» / «لأ» / «لإ» / «لآ») يخرجان من الملف بترتيب معكوس أحيانًا.
+/// [chars] حروف الكلمة و[centers] منتصف كل حرف أفقيًا، بنفس ترتيب الكلمة بعد تصحيحها
+String fixLamAlef(List<String> chars, List<double> centers, List<double> widths) {
+  const alefs = 'اأإآ';
+  for (var k = 0; k + 1 < chars.length; k++) {
+    final a = chars[k], b = chars[k + 1];
+    final same = (centers[k] - centers[k + 1]).abs() < math.max(1.0, math.min(widths[k], widths[k + 1]) * 0.35);
+    if (same && alefs.contains(a) && b == 'ل') {
+      chars[k] = b;
+      chars[k + 1] = a;
+      k++;
+    }
+  }
+  return chars.join();
 }

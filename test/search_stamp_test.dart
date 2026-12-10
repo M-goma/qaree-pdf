@@ -50,7 +50,11 @@ void main() {
       expect((await FileSearch.search('المبيعات')).any((h) => h.name == 'رواتب.xlsx'), isTrue);
       final ppt = await FileSearch.search('الربع الرابع');
       expect(ppt.any((h) => h.name == 'عرض.pptx' && h.part == 1), isTrue);
-      final h = pdf.first;
+      // البحث يجد الملف من اسمه أيضًا، حتى لو الكلمة غير موجودة داخله
+      final byName = await FileSearch.search('رواتب');
+      expect(byName.first.part, -1);
+      expect(byName.first.name, 'رواتب.xlsx');
+      final h = pdf.firstWhere((h) => h.part > 0);
       expect(FileSearch.normalize(h.snippet.substring(h.start, h.start + h.length)), FileSearch.normalize('الموظفين'));
     });
   });

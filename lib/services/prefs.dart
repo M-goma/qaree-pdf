@@ -160,6 +160,23 @@ class AppPrefs extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ---------- النسخ الاحتياطي ----------
+  static const _backupPrefixes = ['recent_files', 'notes_', 'bookmarks_', 'file_meta'];
+
+  /// بيانات الملفات (القائمة، الملاحظات، العلامات، المفضلة والمجلدات)
+  Map<String, List<String>> exportData() => {
+        for (final k in _sp.getKeys())
+          if (_backupPrefixes.any(k.startsWith) && _sp.get(k) is List) k: _sp.getStringList(k) ?? const [],
+      };
+
+  Future<void> importData(Map<String, List<String>> data) async {
+    for (final e in data.entries) {
+      if (!_backupPrefixes.any(e.key.startsWith)) continue;
+      await _sp.setStringList(e.key, e.value);
+    }
+    notifyListeners();
+  }
+
   /// تفضيل عام: هل ظهرت نصيحة أداة معيّنة من قبل؟
   bool tipShown(String id) => _sp.getBool('tip_$id') ?? false;
   Future<void> markTip(String id) => _sp.setBool('tip_$id', true);

@@ -265,6 +265,111 @@ class PdfTools {
     return (out, baseName(out));
   }
 
+  /// صفحات الملف كصور JPG (للإرسال على واتساب). [pages] أرقام تبدأ من 1، أو null للكل
+  static Future<List<String>> pagesToImages(String sourcePath, String name,
+      {List<int>? pages, void Function(int done, int total)? onProgress}) async {
+    final src = await openPdf(sourcePath);
+    try {
+      final list = pages ?? [for (var i = 1; i <= src.pages.length; i++) i];
+      final base = name.replaceAll(RegExp(r'\.pdf$', caseSensitive: false), '').replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+      final out = <String>[];
+      for (final (k, n) in list.indexed) {
+        final page = src.pages[n - 1];
+        final w = (page.width * 2.4).round(), h = (page.height * 2.4).round();
+        final r = await page.render(fullWidth: w.toDouble(), fullHeight: h.toDouble(), backgroundColor: 0xFFFFFFFF);
+        if (r == null) continue;
+        final bgra = Uint8List.fromList(r.pixels);
+        r.dispose();
+        final jpeg = await compute(_encodeJpeg, (bgra, w, h, 88));
+        final path = '${await Fs.tempDir()}/$base - صفحة $n.jpg';
+        await Fs.write(path, jpeg);
+        out.add(path);
+        onProgress?.call(k + 1, list.length);
+      }
+      return out;
+    } finally {
+      await src.dispose();
+    }
+  }
+
+  /// إضافة صفحة فارغة أو صور داخل الملف بعد الصفحة [after] (0 = في البداية)
+  static Future<(String, String)> insertPages(String sourcePath, String name, int after,
+      {List<String> images = const [], bool blank = false}) async {
+    final src = await openPdf(sourcePath);
+    final docs = <PdfDocument>[src];
+    try {
+      final ref = src.pages[after.clamp(1, src.pages.length) - 1];
+      final added = <PdfPage>[];
+      if (blank) {
+        final w = (ref.width * 2).round(), h = (ref.height * 2).round();
+        final white = img.Image(width: w, height: h)..clear(img.ColorRgb8(255, 255, 255));
+        final d = await PdfDocument.createFromJpegData(img.encodeJpg(white, quality: 90),
+            width: ref.width, height: ref.height, sourceName: 'blank_${DateTime.now().microsecondsSinceEpoch}');
+        docs.add(d);
+        added.add(d.pages.first);
+      }
+      for (final (i, path) in images.indexed) {
+        final prepared = await compute(_prepareImage, (await Fs.read(path), ScanColor.original.index, 0));
+        if (prepared == null) throw PdfToolException('لا يمكن قراءة الصورة رقم ${i + 1}');
+        final (jpeg, w, h) = prepared;
+        final d = await PdfDocument.createFromJpegData(jpeg,
+            width: ref.width, height: ref.width * h / w, sourceName: 'ins_${i}_${DateTime.now().microsecondsSinceEpoch}');
+        docs.add(d);
+        added.add(d.pages.first);
+      }
+      if (added.isEmpty) throw PdfToolException('لم تُختر أي صفحة للإضافة');
+      final pages = [...src.pages.take(after), ...added, ...src.pages.skip(after)];
+      final base = name.replaceAll(RegExp(r'\.pdf$', caseSensitive: false), '');
+      final out = await LocalLibrary.newPath('$base (معدّل).pdf');
+      await _write(pages, out, docs);
+      return (out, baseName(out));
+    } finally {
+      for (final d in docs) {
+        await d.dispose();
+      }
+    }
+  }
+
+  /// قص الهوامش البيضاء حول المحتوى في كل صفحة
+  static Future<(String, String)> cropMargins(String sourcePath, String name,
+      {void Function(int done, int total)? onProgress}) async {
+    final src = await openPdf(sourcePath);
+    final docs = <PdfDocument>[src];
+    var changed = false;
+    try {
+      final pages = <PdfPage>[];
+      for (var i = 0; i < src.pages.length; i++) {
+        final page = src.pages[i];
+        final w = (page.width * 2.5).round(), h = (page.height * 2.5).round();
+        final r = await page.render(fullWidth: w.toDouble(), fullHeight: h.toDouble(), backgroundColor: 0xFFFFFFFF);
+        if (r == null) throw PdfToolException('تعذّر تجهيز الصفحة ${i + 1}');
+        final bgra = Uint8List.fromList(r.pixels);
+        r.dispose();
+        final res = await compute(_cropWhite, (bgra, w, h));
+        if (res == null) {
+          pages.add(page); // صفحة فارغة أو بلا هوامش تُذكر: تبقى كما هي
+        } else {
+          final (jpeg, cw, ch) = res;
+          final d = await PdfDocument.createFromJpegData(jpeg,
+              width: page.width * cw / w, height: page.height * ch / h, sourceName: 'crop_${i}_${DateTime.now().microsecondsSinceEpoch}');
+          docs.add(d);
+          pages.add(d.pages.first);
+          changed = true;
+        }
+        onProgress?.call(i + 1, src.pages.length);
+      }
+      if (!changed) throw PdfToolException('لا توجد هوامش بيضاء كبيرة لقصها في هذا الملف');
+      final base = name.replaceAll(RegExp(r'\.pdf$', caseSensitive: false), '');
+      final out = await LocalLibrary.newPath('$base (بدون هوامش).pdf');
+      await _write(pages, out, docs);
+      return (out, baseName(out));
+    } finally {
+      for (final d in docs) {
+        await d.dispose();
+      }
+    }
+  }
+
   static Future<void> _write(
     List<PdfPage> pages,
     String out,
@@ -276,6 +381,35 @@ class PdfTools {
     final bytes = await doc.encodePdf();
     await Fs.write(out, bytes);
   }
+}
+
+/// يبحث عن حدود المحتوى (غير الأبيض) ويقص حوله مع هامش صغير. null لو لا يستحق القص
+(Uint8List, int, int)? _cropWhite((Uint8List, int, int) a) {
+  final (bytes, w, h) = a;
+  int minX = w, minY = h, maxX = -1, maxY = -1;
+  for (var y = 0; y < h; y += 2) {
+    final row = y * w * 4;
+    for (var x = 0; x < w; x += 2) {
+      final i = row + x * 4;
+      if (bytes[i] < 235 || bytes[i + 1] < 235 || bytes[i + 2] < 235) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  if (maxX < 0) return null;
+  final pad = (w * 0.025).round();
+  minX = (minX - pad).clamp(0, w - 1);
+  minY = (minY - pad).clamp(0, h - 1);
+  maxX = (maxX + pad).clamp(0, w - 1);
+  maxY = (maxY + pad).clamp(0, h - 1);
+  final cw = maxX - minX + 1, ch = maxY - minY + 1;
+  if (cw * ch > w * h * 0.85) return null; // الهوامش صغيرة أصلًا
+  final im = img.Image.fromBytes(width: w, height: h, bytes: bytes.buffer, numChannels: 4, order: img.ChannelOrder.bgra);
+  final c = img.copyCrop(im, x: minX, y: minY, width: cw, height: ch);
+  return (img.encodeJpg(c, quality: 88), cw, ch);
 }
 
 /// ضغط صورة الصفحة (BGRA) إلى JPEG في خيط منفصل

@@ -17,7 +17,7 @@ import '../platform/pdf_source.dart';
 import 'package:file_picker/file_picker.dart';
 import '../platform/env.dart';
 
-enum _Tool { move, pen, highlight, eraser, replace, text }
+enum _Tool { move, pen, highlight, eraser, replace, text, redact }
 
 /// خطوة محفوظة: حالة صفحة واحدة قبل التغيير
 typedef _Step = ({int page, List<Annot> annots});
@@ -336,7 +336,7 @@ class _EditorScreenState extends State<EditorScreen> {
     _lastFocal = d.localFocalPoint;
     _lastScale = 1;
     if (_tool == _Tool.text) return;
-    if (_tool == _Tool.replace) {
+    if (_tool == _Tool.replace || _tool == _Tool.redact) {
       _dragStart = d.localFocalPoint;
       return;
     }
@@ -365,7 +365,7 @@ class _EditorScreenState extends State<EditorScreen> {
 
   void _onScaleUpdate(ScaleUpdateDetails d) {
     if (_tool == _Tool.text) return;
-    if (_tool == _Tool.replace) {
+    if (_tool == _Tool.replace || _tool == _Tool.redact) {
       final st = _dragStart;
       if (st != null) {
         setState(() => _dragRect = Rect.fromPoints(st, d.localFocalPoint));
@@ -528,6 +528,7 @@ class _EditorScreenState extends State<EditorScreen> {
     _Tool.highlight: 'اضغط واسحب بالماوس فوق الكلام لتظليله.',
     _Tool.replace: 'اضغط على كلمة لتغييرها، أو اضغط واسحب حول سطر كامل، ثم اكتب النص الجديد.',
     _Tool.move: 'اضغط على أي نص أو توقيع لتحديده، ثم اسحبه لمكانه. للتكبير والتصغير: عجلة الماوس أو الأزرار.',
+    _Tool.redact: 'اضغط واسحب بالماوس فوق رقم قومي أو راتب أو أي بيانات لإخفائها بمستطيل أسود. تُحذف نهائيًا عند الحفظ.',
   };
 
   static const _tips = {
@@ -537,6 +538,7 @@ class _EditorScreenState extends State<EditorScreen> {
     _Tool.highlight: 'مرّر إصبعك على الكلام لتظليله باللون الأصفر.',
     _Tool.replace: 'المس كلمة لتغييرها، أو اسحب حول سطر كامل، ثم اكتب النص الجديد مكانه.',
     _Tool.move: 'المس أي نص أو توقيع لتحديده، ثم اسحبه لمكانه وكبّره بإصبعين.',
+    _Tool.redact: 'اسحب بإصبعك فوق رقم قومي أو راتب أو أي بيانات لإخفائها بمستطيل أسود. تُحذف نهائيًا عند الحفظ.',
   };
 
   /// النص المناسب: لمس للموبايل، ماوس للكمبيوتر
@@ -579,6 +581,13 @@ class _EditorScreenState extends State<EditorScreen> {
             onTap: () => Navigator.pop(ctx, _Tool.move),
           ),
           ListTile(
+            leading: const CircleAvatar(
+                backgroundColor: Colors.black, child: Icon(Icons.hide_source, color: Colors.white)),
+            title: const Text('إخفاء بيانات حساسة'),
+            subtitle: const Text('مستطيل أسود فوق رقم قومي أو راتب، يُحذف ما تحته نهائيًا'),
+            onTap: () => Navigator.pop(ctx, _Tool.redact),
+          ),
+          ListTile(
             leading: const CircleAvatar(child: Icon(Icons.delete_sweep_outlined)),
             title: const Text('مسح كل تعديلات الصفحة'),
             onTap: () => Navigator.pop(ctx, 'clear'),
@@ -610,6 +619,14 @@ class _EditorScreenState extends State<EditorScreen> {
         'اسحب التوقيع لمكانه، وكبّره بإصبعين. اضغط «حفظ» أعلى الشاشة عند الانتهاء.',
         'اسحب التوقيع بالماوس لمكانه، وكبّره بعجلة الماوس أو زري + و −. ثم اضغط «حفظ».'));
     if (_wide) _focus.requestFocus();
+  }
+
+  /// مستطيل أسود يخفي البيانات الحساسة نهائيًا (الصفحة تُحفظ كصورة فلا يبقى الكلام تحته)
+  void _addRedaction(Rect r) {
+    _remember();
+    final n = Rect.fromLTRB(r.left / _canvas.width, r.top / _canvas.height, r.right / _canvas.width, r.bottom / _canvas.height);
+    setState(() => _list.add(ReplaceAnnot(n.topLeft,
+        size: n.size, text: '', background: const Color(0xFF000000), color: const Color(0xFF000000), fontSize: 0.02)));
   }
 
   void _deleteSelected() {
@@ -739,7 +756,7 @@ class _EditorScreenState extends State<EditorScreen> {
   MouseCursor get _cursor => switch (_tool) {
         _Tool.pen || _Tool.highlight => SystemMouseCursors.precise,
         _Tool.text => SystemMouseCursors.text,
-        _Tool.replace => SystemMouseCursors.cell,
+        _Tool.replace || _Tool.redact => SystemMouseCursors.cell,
         _Tool.eraser => SystemMouseCursors.click,
         _Tool.move => _selected != null ? SystemMouseCursors.move : SystemMouseCursors.basic,
       };
@@ -817,6 +834,7 @@ class _EditorScreenState extends State<EditorScreen> {
           tool(Icons.border_color, 'تظليل', () => _select(_Tool.highlight), active: _tool == _Tool.highlight),
           tool(Icons.edit, 'رسم حر', () => _select(_Tool.pen), active: _tool == _Tool.pen),
           tool(Icons.open_with, 'تحديد وتحريك', () => _select(_Tool.move), active: _tool == _Tool.move),
+          tool(Icons.hide_source, 'إخفاء بيانات حساسة', () => _select(_Tool.redact), active: _tool == _Tool.redact),
           tool(Icons.auto_fix_normal, 'ممحاة', () => _select(_Tool.eraser), active: _tool == _Tool.eraser),
           const SizedBox(height: 8),
           // شرح الأداة الحالية بالماوس (ظاهر دائمًا بدل النوافذ المنبثقة)
@@ -1031,6 +1049,7 @@ class _EditorScreenState extends State<EditorScreen> {
                         if (_selected != null ||
                             _tool == _Tool.eraser ||
                             _tool == _Tool.replace ||
+                            _tool == _Tool.redact ||
                             _tool == _Tool.text)
                           Positioned(
                             left: 0,
@@ -1040,6 +1059,9 @@ class _EditorScreenState extends State<EditorScreen> {
                                 ? _selectionBar()
                                 : _tool == _Tool.eraser
                                 ? _eraserBar()
+                                : _tool == _Tool.redact
+                                ? _hintBar(Icons.hide_source,
+                                    _say('اسحب فوق البيانات لإخفائها بمستطيل أسود', 'اضغط واسحب فوق البيانات لإخفائها بمستطيل أسود'))
                                 : _tool == _Tool.text
                                 ? _hintBar(
                                     Icons.text_fields,
@@ -1119,6 +1141,10 @@ class _EditorScreenState extends State<EditorScreen> {
                   _drawing = null;
                   final r = _dragRect;
                   _dragStart = null;
+                  if (_tool == _Tool.redact && r != null) {
+                    setState(() => _dragRect = null);
+                    if (r.width > 6 && r.height > 6) _addRedaction(r);
+                  }
                   if (_tool == _Tool.replace && r != null) {
                     if (r.width < 12 && r.height < 12) {
                       setState(() => _dragRect = null);
@@ -1295,16 +1321,20 @@ class _EditorScreenState extends State<EditorScreen> {
                           ? Icons.find_replace
                           : _tool == _Tool.move
                               ? Icons.open_with
-                              : Icons.more_horiz,
+                              : _tool == _Tool.redact
+                                  ? Icons.hide_source
+                                  : Icons.more_horiz,
                   _tool == _Tool.highlight
                       ? 'تظليل'
                       : _tool == _Tool.replace
                           ? 'استبدال'
                           : _tool == _Tool.move
                               ? 'تحريك'
-                              : 'المزيد',
+                              : _tool == _Tool.redact
+                                  ? 'إخفاء'
+                                  : 'المزيد',
                   _moreTools,
-                  _tool == _Tool.highlight || _tool == _Tool.replace || _tool == _Tool.move,
+                  _tool == _Tool.highlight || _tool == _Tool.replace || _tool == _Tool.move || _tool == _Tool.redact,
                 ),
               ],
             ),

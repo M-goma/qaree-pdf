@@ -6,6 +6,7 @@ import '../main.dart';
 import '../platform/env.dart';
 import '../platform/fs.dart';
 import 'file_notes.dart';
+import 'file_meta.dart';
 import 'file_search.dart';
 import 'reminders.dart';
 
@@ -77,6 +78,7 @@ class LocalLibrary {
     await FileNotes.clear(path);
     await Reminders.cancelFor(path);
     await FileSearch.forget(path);
+    await FileMeta.forget(path);
     try {
       final dir = await _dir();
       if (path.startsWith(dir)) await Fs.delete(path);

@@ -143,6 +143,14 @@ class FileSearch {
     final idx = await _load();
     final names = {for (final f in prefs.recentFiles) f.path: f.name};
     final hits = <SearchHit>[];
+    // أولًا: الملفات التي يحتوي اسمها على الكلمة (part = -1)
+    for (final e in names.entries) {
+      final (norm, map) = _normalizeWithMap(e.value);
+      final i = norm.indexOf(q);
+      if (i < 0) continue;
+      final s = map[i], end = map[i + q.length - 1] + 1;
+      hits.add(SearchHit(e.key, e.value, -1, e.value, s, end - s));
+    }
     for (final e in idx.entries) {
       final name = names[e.key];
       if (name == null) continue;

@@ -3,11 +3,13 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:desktop_drop/desktop_drop.dart';
+import 'package:quick_actions/quick_actions.dart';
 
 import '../main.dart';
 import '../platform/env.dart';
 import '../platform/fs.dart';
 import '../services/doc_kind.dart';
+import '../services/file_meta.dart';
 import '../services/local_library.dart';
 import '../services/pdf_tools.dart';
 import '../services/reminders.dart';
@@ -37,6 +39,8 @@ class _HomeScreenState extends State<HomeScreen> {
   /// قناة تستقبل الملفات المفتوحة من تطبيقات أخرى ("فتح باستخدام")
   static const _channel = MethodChannel('qaree/intent');
   DocKind? _filter;
+  bool _starOnly = false;
+  String? _folder; // تصفية حسب المجلد
   String _query = '';
 
   // الشاشة العريضة (الكمبيوتر): الملف يُفتح بجانب القائمة
@@ -87,6 +91,30 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     if (isAndroid) {
+      // اختصارات أيقونة التطبيق (ضغطة مطولة على الأيقونة)
+      const qa = QuickActions();
+      qa.initialize((type) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          switch (type) {
+            case 'scan':
+              _scan();
+            case 'open':
+              _pickFile();
+            case 'search':
+              _searchInside('');
+            case 'last':
+              final f = prefs.recentFiles.firstOrNull;
+              if (f != null) _openPath(f.path, name: f.name);
+          }
+        });
+      }).catchError((_) {});
+      qa.setShortcutItems(const [
+        ShortcutItem(type: 'scan', localizedTitle: 'امسح ورقة', icon: 'ic_sc_scan'),
+        ShortcutItem(type: 'last', localizedTitle: 'آخر ملف', icon: 'ic_sc_recent'),
+        ShortcutItem(type: 'search', localizedTitle: 'ابحث في الملفات', icon: 'ic_sc_search'),
+        ShortcutItem(type: 'open', localizedTitle: 'افتح ملف', icon: 'ic_sc_open'),
+      ]).catchError((_) {});
       _channel.setMethodCallHandler((call) async {
         if (call.method == 'onNewFile' && call.arguments is String) {
           _openExternal(call.arguments as String);
@@ -505,8 +533,14 @@ class _HomeScreenState extends State<HomeScreen> {
         final q = _query.trim().toLowerCase();
         final recent = all
             .where((f) => _filter == null || DocKind.of(f.name) == _filter)
+            .where((f) => !_starOnly || FileMeta.isStarred(f.path))
+            .where((f) => _folder == null || FileMeta.folderOf(f.path) == _folder)
             .where((f) => q.isEmpty || f.name.toLowerCase().contains(q))
-            .toList();
+            .toList()
+          // المفضلة أولًا
+          ..sort((a, b) => (FileMeta.isStarred(b.path) ? 1 : 0) - (FileMeta.isStarred(a.path) ? 1 : 0));
+        final folders = FileMeta.folders();
+        if (_folder != null && !folders.contains(_folder)) _folder = null;
         final wide = MediaQuery.sizeOf(context).width >= 1000;
         if (wide != _wide) {
           _wide = wide;
@@ -628,10 +662,41 @@ class _HomeScreenState extends State<HomeScreen> {
                           padding: const EdgeInsetsDirectional.only(end: 6),
                           child: ChoiceChip(
                             label: Text(k == null ? 'الكل' : k.label),
-                            selected: _filter == k,
+                            selected: _filter == k && !_starOnly && _folder == null,
                             selectedColor: (k?.color ?? scheme.primary).withValues(alpha: .18),
                             avatar: k == null ? null : Icon(k.icon, size: 16, color: k.color),
-                            onSelected: (_) => setState(() => _filter = k),
+                            onSelected: (_) => setState(() {
+                              _filter = k;
+                              _starOnly = false;
+                              _folder = null;
+                            }),
+                          ),
+                        ),
+                      Padding(
+                        padding: const EdgeInsetsDirectional.only(end: 6),
+                        child: ChoiceChip(
+                          avatar: const Icon(Icons.star_rounded, size: 18, color: Color(0xFFFFA000)),
+                          label: const Text('المفضلة'),
+                          selected: _starOnly,
+                          onSelected: (_) => setState(() {
+                            _starOnly = !_starOnly;
+                            _folder = null;
+                            _filter = null;
+                          }),
+                        ),
+                      ),
+                      for (final f in folders)
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(end: 6),
+                          child: ChoiceChip(
+                            avatar: const Icon(Icons.folder_rounded, size: 18, color: Color(0xFF8D6E63)),
+                            label: Text(f),
+                            selected: _folder == f,
+                            onSelected: (_) => setState(() {
+                              _folder = _folder == f ? null : f;
+                              _starOnly = false;
+                              _filter = null;
+                            }),
                           ),
                         ),
                     ],
@@ -783,10 +848,17 @@ class _RecentTile extends StatelessWidget {
                     fontWeight: FontWeight.w800,
                     fontSize: DocKind.badgeOf(file.name).length > 1 ? 11 : 16)),
           ),
-          title: Text(file.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.w600)),
+          title: Row(children: [
+            if (FileMeta.isStarred(file.path))
+              const Padding(
+                padding: EdgeInsetsDirectional.only(end: 4),
+                child: Icon(Icons.star_rounded, size: 18, color: Color(0xFFFFA000)),
+              ),
+            Expanded(
+              child: Text(file.name,
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+            ),
+          ]),
           subtitle: Text(kind == DocKind.pdf
               ? '${kind.label} • ${_ago(file.openedAt)} • صفحة ${file.lastPage}'
               : '${kind.label} • ${_ago(file.openedAt)}'),
@@ -805,6 +877,10 @@ class _RecentTile extends StatelessWidget {
                   FileActions.saveCopy(context, file.path, file.name);
                 case 'remind':
                   showReminderSheet(context, file.path, file.name);
+                case 'star':
+                  FileMeta.toggleStar(file.path);
+                case 'folder':
+                  pickFolder(context, file.path);
                 case 'rename':
                   FileActions.rename(context, file.path, file.name);
                 case 'info':
@@ -815,6 +891,21 @@ class _RecentTile extends StatelessWidget {
             },
             itemBuilder: (_) => [
               const PopupMenuItem(value: 'open', child: ListTile(leading: Icon(Icons.folder_open), title: Text('فتح'))),
+              PopupMenuItem(
+                value: 'star',
+                child: ListTile(
+                  leading: Icon(FileMeta.isStarred(file.path) ? Icons.star_outline_rounded : Icons.star_rounded,
+                      color: const Color(0xFFFFA000)),
+                  title: Text(FileMeta.isStarred(file.path) ? 'إزالة من المفضلة' : 'إضافة للمفضلة'),
+                ),
+              ),
+              PopupMenuItem(
+                value: 'folder',
+                child: ListTile(
+                  leading: const Icon(Icons.drive_file_move_outline),
+                  title: Text(FileMeta.folderOf(file.path) == null ? 'نقل إلى مجلد' : 'المجلد: ${FileMeta.folderOf(file.path)}'),
+                ),
+              ),
               if (isComputer)
                 PopupMenuItem(value: 'save', child: ListTile(leading: Icon(isWeb ? Icons.download : Icons.save_alt), title: Text(FileActions.saveLabel)))
               else ...const [
@@ -832,6 +923,57 @@ class _RecentTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// اختيار مجلد للملف: مجلد موجود، أو مجلد جديد، أو بدون مجلد
+Future<void> pickFolder(BuildContext context, String path) async {
+  final current = FileMeta.folderOf(path);
+  final c = TextEditingController();
+  final r = await showModalBottomSheet<String>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (ctx) => SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.viewInsetsOf(ctx).bottom),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text('نقل إلى مجلد', style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+          const SizedBox(height: 8),
+          for (final f in FileMeta.folders())
+            ListTile(
+              leading: const Icon(Icons.folder_rounded, color: Color(0xFF8D6E63)),
+              title: Text(f),
+              trailing: f == current ? const Icon(Icons.check) : null,
+              onTap: () => Navigator.pop(ctx, f),
+            ),
+          if (current != null)
+            ListTile(
+              leading: const Icon(Icons.folder_off_outlined),
+              title: const Text('بدون مجلد'),
+              onTap: () => Navigator.pop(ctx, ''),
+            ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: c,
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.create_new_folder_outlined),
+              hintText: 'مجلد جديد (مثال: عقود، رواتب، شخصي)',
+              filled: true,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+            ),
+            onSubmitted: (v) => Navigator.pop(ctx, v.trim().isEmpty ? null : v.trim()),
+          ),
+          const SizedBox(height: 10),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, c.text.trim().isEmpty ? null : c.text.trim()),
+            child: const Text('إنشاء ونقل'),
+          ),
+        ]),
+      ),
+    ),
+  );
+  if (r == null) return;
+  await FileMeta.setFolder(path, r.isEmpty ? null : r);
 }
 
 /// بطاقات المهام: «ماذا تريد أن تفعل؟»

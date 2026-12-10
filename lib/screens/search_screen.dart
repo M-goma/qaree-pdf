@@ -57,7 +57,8 @@ class _SearchScreenState extends State<SearchScreen> {
   void _open(SearchHit h) {
     if (DocKind.of(h.name) == DocKind.pdf) {
       Navigator.of(context).push(MaterialPageRoute(
-        builder: (_) => ViewerScreen(path: h.path, name: h.name, startPage: h.part == 0 ? null : h.part, searchFor: _c.text),
+        builder: (_) => ViewerScreen(
+            path: h.path, name: h.name, startPage: h.part <= 0 ? null : h.part, searchFor: h.part < 0 ? null : _c.text),
       ));
     } else {
       FileActions.open(context, h.path, h.name);
@@ -108,7 +109,7 @@ class _SearchScreenState extends State<SearchScreen> {
             if (!_indexing && q.length >= 2 && groups.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 40),
-                child: Text('لا توجد نتائج لـ «$q»\nالملفات الممسوحة ضوئيًا (صور) لا يمكن البحث داخلها.',
+                child: Text('لا توجد نتائج لـ «$q» في أسماء الملفات ولا داخلها.\nالملفات الممسوحة ضوئيًا (صور) لا يمكن البحث داخل نصها.',
                     textAlign: TextAlign.center, style: TextStyle(color: scheme.outline, height: 1.8)),
               ),
             if (q.length < 2 && !_indexing)
@@ -157,13 +158,13 @@ class _SearchScreenState extends State<SearchScreen> {
                         child: Padding(
                           padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
                           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            if (h.part > 0)
+                            if (h.part != 0)
                               Container(
                                 margin: const EdgeInsetsDirectional.only(end: 8, top: 2),
                                 padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                                 decoration: BoxDecoration(color: scheme.secondaryContainer, borderRadius: BorderRadius.circular(8)),
                                 child: Text(
-                                    '${DocKind.of(h.name) == DocKind.pptx ? 'شريحة' : 'ص'} ${h.part}',
+                                    h.part < 0 ? 'الاسم' : '${DocKind.of(h.name) == DocKind.pptx ? 'شريحة' : 'ص'} ${h.part}',
                                     style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
                               ),
                             Expanded(

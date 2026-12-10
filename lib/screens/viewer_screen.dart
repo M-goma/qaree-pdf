@@ -1,15 +1,20 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:pdfrx/pdfrx.dart';
 
 import '../platform/env.dart';
 import '../platform/pdf_source.dart';
 import '../services/file_notes.dart';
+import '../services/local_library.dart';
 import '../services/pdf_tools.dart';
 import '../services/reminders.dart';
+import 'compare_screen.dart';
 import 'convert_screen.dart';
 import 'file_tools.dart';
 import 'read_aloud.dart';
+import 'reading_mode_screen.dart';
 import 'stamp_screen.dart';
 
 import '../ui/file_actions.dart';
@@ -180,6 +185,95 @@ class _ViewerScreenState extends State<ViewerScreen> {
         .push<(String, String)>(MaterialPageRoute(builder: (_) => StampScreen(path: widget.path, name: widget.name)));
     if (r == null || !mounted) return;
     await showDoneSheet(context, path: r.$1, name: r.$2, title: 'تم حفظ النسخة');
+  }
+
+  // ---------- الصفحات كصور، إضافة صفحات، قص الهوامش ----------
+  Future<void> _toImages() async {
+    final doc = _doc;
+    if (doc == null) return;
+    final all = doc.pages.length > 1
+        ? await showDialog<bool>(
+            context: context,
+            builder: (ctx) => SimpleDialog(title: const Text('حفظ كصور JPG'), children: [
+              SimpleDialogOption(onPressed: () => Navigator.pop(ctx, false), child: Text('الصفحة الحالية فقط ($_page)')),
+              SimpleDialogOption(onPressed: () => Navigator.pop(ctx, true), child: Text('كل الصفحات (${doc.pages.length})')),
+            ]),
+          )
+        : false;
+    if (all == null || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.showSnackBar(const SnackBar(content: Text('جارٍ تجهيز الصور...')));
+    final files = await PdfTools.pagesToImages(widget.path, widget.name, pages: all ? null : [_page]);
+    messenger.hideCurrentSnackBar();
+    if (files.isEmpty || !mounted) return;
+    if (isComputer) {
+      for (final f in files) {
+        if (!mounted) return;
+        await FileActions.saveCopy(context, f, baseName(f));
+      }
+    } else {
+      await SharePlus.instance.share(ShareParams(files: [for (final f in files) XFile(f)]));
+    }
+  }
+
+  Future<void> _insertPage() async {
+    final choice = await showModalBottomSheet<int>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text('إضافة بعد الصفحة $_page', style: Theme.of(ctx).textTheme.titleMedium),
+          ListTile(
+            leading: const CircleAvatar(child: Icon(Icons.note_add_outlined)),
+            title: const Text('صفحة فارغة'),
+            onTap: () => Navigator.pop(ctx, 0),
+          ),
+          ListTile(
+            leading: const CircleAvatar(child: Icon(Icons.add_photo_alternate_outlined)),
+            title: Text(isComputer ? 'صور من الكمبيوتر' : 'صور من المعرض'),
+            subtitle: const Text('كل صورة تصبح صفحة'),
+            onTap: () => Navigator.pop(ctx, 1),
+          ),
+          const SizedBox(height: 8),
+        ]),
+      ),
+    );
+    if (choice == null || !mounted) return;
+    var images = <String>[];
+    if (choice == 1) {
+      final picked = await FilePicker.pickFiles(type: FileType.image);
+      images = [for (final f in picked) await LocalLibrary.tempImage(f)];
+      if (images.isEmpty) return;
+    }
+    try {
+      final (path, name) = await PdfTools.insertPages(widget.path, widget.name, _page, images: images, blank: choice == 0);
+      await prefs.touchRecent(path, name, _page + 1);
+      if (mounted) await showDoneSheet(context, path: path, name: name, title: 'تمت إضافة الصفحات');
+    } on PdfToolException catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
+  Future<void> _compare() async {
+    final other = await pickOtherPdf(context, widget.path);
+    if (other == null || !mounted) return;
+    Navigator.of(context, rootNavigator: isComputer).push(MaterialPageRoute(
+      builder: (_) => CompareScreen(oldPath: other.$1, oldName: other.$2, newPath: widget.path, newName: widget.name),
+    ));
+  }
+
+  Future<void> _crop() async {
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.showSnackBar(const SnackBar(duration: Duration(seconds: 20), content: Text('جارٍ قص الهوامش البيضاء...')));
+    try {
+      final (path, name) = await PdfTools.cropMargins(widget.path, widget.name);
+      await prefs.touchRecent(path, name, 1);
+      messenger.hideCurrentSnackBar();
+      if (mounted) await showDoneSheet(context, path: path, name: name, title: 'تم قص الهوامش');
+    } on PdfToolException catch (e) {
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    }
   }
 
   Future<void> _split() async {
@@ -550,6 +644,12 @@ class _ViewerScreenState extends State<ViewerScreen> {
       bottom: wide ? _topToolbar() : null,
       actions: [
         IconButton(
+          tooltip: 'وضع القراءة المريح',
+          icon: const Icon(Icons.chrome_reader_mode_outlined),
+          onPressed: () => Navigator.of(context, rootNavigator: isComputer).push(MaterialPageRoute(
+              builder: (_) => ReadingModeScreen(path: widget.path, name: widget.name, startPage: _page))),
+        ),
+        IconButton(
           tooltip: 'الوضع الليلي',
           icon: Icon(prefs.nightMode ? Icons.light_mode : Icons.dark_mode),
           onPressed: () {
@@ -576,6 +676,10 @@ class _ViewerScreenState extends State<ViewerScreen> {
             if (v == 'split') _split();
             if (v == 'convert') _convert();
             if (v == 'stamp') _stamp();
+            if (v == 'images') _toImages();
+            if (v == 'insert') _insertPage();
+            if (v == 'crop') _crop();
+            if (v == 'compare') _compare();
             if (v == 'unlock') _unlock();
           },
           itemBuilder: (_) => [
@@ -585,6 +689,10 @@ class _ViewerScreenState extends State<ViewerScreen> {
             const PopupMenuItem(value: 'convert', child: ListTile(leading: Icon(Icons.transform), title: Text('تحويل إلى Word أو Markdown أو LaTeX'))),
             const PopupMenuItem(value: 'stamp', child: ListTile(leading: Icon(Icons.branding_watermark_outlined), title: Text('علامة مائية وأرقام صفحات'))),
             const PopupMenuItem(value: 'compress', child: ListTile(leading: Icon(Icons.compress), title: Text('تصغير حجم الملف'))),
+            const PopupMenuItem(value: 'compare', child: ListTile(leading: Icon(Icons.difference_outlined), title: Text('مقارنة مع نسخة أخرى'))),
+            const PopupMenuItem(value: 'images', child: ListTile(leading: Icon(Icons.image_outlined), title: Text('حفظ الصفحات كصور JPG'))),
+            const PopupMenuItem(value: 'insert', child: ListTile(leading: Icon(Icons.note_add_outlined), title: Text('إضافة صفحة فارغة أو صورة'))),
+            const PopupMenuItem(value: 'crop', child: ListTile(leading: Icon(Icons.crop), title: Text('قص الهوامش البيضاء'))),
             const PopupMenuItem(value: 'split', child: ListTile(leading: Icon(Icons.call_split), title: Text('تقسيم الملف'))),
             if (_protected)
               const PopupMenuItem(value: 'unlock', child: ListTile(leading: Icon(Icons.lock_open), title: Text('حفظ نسخة بدون كلمة سر'))),
