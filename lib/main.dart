@@ -13,6 +13,7 @@ import 'screens/onboarding_screen.dart';
 import 'ui/app_theme.dart';
 import 'services/prefs.dart';
 import 'platform/fs.dart';
+import 'services/app_lock.dart';
 import 'services/reminders.dart';
 
 late final AppPrefs prefs;
@@ -64,6 +65,7 @@ class QareeApp extends StatelessWidget {
             ThemeMode.dark,
           ][prefs.themeModeIndex.clamp(0, 2)],
           themeAnimationDuration: const Duration(milliseconds: 450),
+          builder: (context, child) => LockGate(child: child ?? const SizedBox()),
           home: prefs.onboarded
               ? const HomeScreen()
               : OnboardingScreen(onDone: prefs.setOnboarded),

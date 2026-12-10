@@ -6,6 +6,7 @@ import '../main.dart';
 import '../platform/env.dart';
 import '../platform/fs.dart';
 import 'file_notes.dart';
+import 'file_search.dart';
 import 'reminders.dart';
 
 /// نسخة محلية من الملفات المفتوحة، حتى تعمل "الملفات الأخيرة" دائمًا
@@ -75,6 +76,7 @@ class LocalLibrary {
     await prefs.removeRecent(path);
     await FileNotes.clear(path);
     await Reminders.cancelFor(path);
+    await FileSearch.forget(path);
     try {
       final dir = await _dir();
       if (path.startsWith(dir)) await Fs.delete(path);

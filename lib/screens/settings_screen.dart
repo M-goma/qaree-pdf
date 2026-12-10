@@ -4,6 +4,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../editor/signature_store.dart';
 import '../platform/env.dart';
+import '../services/app_lock.dart';
 import '../platform/pdf_source.dart';
 import '../main.dart';
 import '../services/update_service.dart';
@@ -117,6 +118,22 @@ class SettingsScreen extends StatelessWidget {
               value: prefs.nightMode,
               onChanged: prefs.setNightMode,
             ),
+            if (AppLock.supported) ...[
+              const _Header('الأمان'),
+              SwitchListTile(
+                secondary: const Icon(Icons.fingerprint),
+                title: const Text('قفل التطبيق بالبصمة'),
+                subtitle: const Text('يُطلب عند فتح التطبيق، وعند الرجوع إليه بعد دقيقة'),
+                value: AppLock.enabled,
+                onChanged: (v) async {
+                  final messenger = ScaffoldMessenger.of(context);
+                  final err = await AppLock.setEnabled(v);
+                  messenger.showSnackBar(SnackBar(
+                    content: Text(err ?? (v ? 'تم تفعيل قفل التطبيق 🔒' : 'تم إيقاف قفل التطبيق')),
+                  ));
+                },
+              ),
+            ],
             const _Header('البيانات'),
             ListTile(
               leading: const Icon(Icons.draw),

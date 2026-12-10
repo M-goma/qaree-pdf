@@ -52,7 +52,8 @@ void main() {
     tester.view.physicalSize = const Size(1080, 2160);
     tester.view.devicePixelRatio = 2.5;
     await _shot(tester, const SettingsScreen(), '/tmp/settings.png');
-    expect(find.text('البحث عن تحديث'), findsOneWidget);
+    expect(find.text('قفل التطبيق بالبصمة'), findsOneWidget);
+    expect(find.text('البحث عن تحديث', skipOffstage: false), findsOneWidget);
     await _shot(tester, const AboutScreen(), '/tmp/about.png');
     expect(find.text('الإصدار 1.2.0 (5)'), findsOneWidget);
     await _shot(tester, const HomeScreen(), '/tmp/home_trial.png');

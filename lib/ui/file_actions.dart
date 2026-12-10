@@ -11,6 +11,7 @@ import '../screens/viewer_screen.dart';
 import '../platform/env.dart';
 import '../platform/fs.dart';
 import '../services/doc_kind.dart';
+import '../services/file_search.dart';
 import '../services/reminders.dart';
 import 'package:file_picker/file_picker.dart';
 
@@ -165,6 +166,7 @@ class FileActions {
       await Fs.rename(path, target);
       await prefs.renameRecent(path, target, newName);
       await Reminders.moveFile(path, target, newName);
+      await FileSearch.forget(path);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text('أصبح اسم ملف ${kind.label}: $newName')));

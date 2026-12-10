@@ -23,6 +23,7 @@ import 'file_tools.dart';
 import 'merge_screen.dart';
 import 'office_viewer_screen.dart';
 import 'scan_review_screen.dart';
+import 'search_screen.dart';
 import 'settings_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -327,6 +328,9 @@ class _HomeScreenState extends State<HomeScreen> {
     ));
   }
 
+  void _searchInside(String q) => Navigator.of(context)
+      .push(MaterialPageRoute(builder: (_) => SearchScreen(initial: q.trim())));
+
   /// تحويل ملف PDF إلى Word وغيره
   Future<void> _fromPdf() async {
     final res = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['pdf']);
@@ -513,6 +517,11 @@ class _HomeScreenState extends State<HomeScreen> {
             title: const Text('قارئ الملفات'),
             actions: [
               IconButton(
+                tooltip: 'البحث داخل كل الملفات',
+                icon: const Icon(Icons.manage_search),
+                onPressed: () => _searchInside(''),
+              ),
+              IconButton(
                 key: _kSettings,
                 tooltip: 'الإعدادات',
                 icon: const Icon(Icons.settings_outlined),
@@ -593,8 +602,13 @@ class _HomeScreenState extends State<HomeScreen> {
                 TextField(
                   onChanged: (v) => setState(() => _query = v),
                   decoration: InputDecoration(
-                    hintText: 'ابحث في ملفاتك...',
+                    hintText: 'ابحث في أسماء ملفاتك...',
                     prefixIcon: const Icon(Icons.search),
+                    suffixIcon: IconButton(
+                      tooltip: 'ابحث داخل محتوى الملفات',
+                      icon: const Icon(Icons.manage_search),
+                      onPressed: () => _searchInside(_query),
+                    ),
                     filled: true,
                     isDense: true,
                     border: OutlineInputBorder(
@@ -625,6 +639,16 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 const SizedBox(height: 4),
               ],
+              if (_query.trim().length >= 2)
+                Card(
+                  color: scheme.primaryContainer.withValues(alpha: .5),
+                  child: ListTile(
+                    leading: const Icon(Icons.manage_search),
+                    title: Text('ابحث عن «${_query.trim()}» داخل محتوى الملفات'),
+                    subtitle: const Text('داخل PDF ووورد وإكسل وباوربوينت'),
+                    onTap: () => _searchInside(_query),
+                  ),
+                ),
               if (all.isNotEmpty && recent.isEmpty)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 40),

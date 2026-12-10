@@ -75,6 +75,7 @@ flutter {
 }
 
 dependencies {
+    implementation("androidx.appcompat:appcompat:1.7.0") // ثيم مطلوب لقفل التطبيق بالبصمة
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     // الماسح الضوئي من Google (القص التلقائي وتحسين الصورة)
     implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0")

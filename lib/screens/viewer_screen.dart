@@ -10,6 +10,7 @@ import '../services/reminders.dart';
 import 'convert_screen.dart';
 import 'file_tools.dart';
 import 'read_aloud.dart';
+import 'stamp_screen.dart';
 
 import '../ui/file_actions.dart';
 import '../ui/tour.dart';
@@ -20,11 +21,15 @@ import '../main.dart';
 import 'pro_screen.dart';
 
 class ViewerScreen extends StatefulWidget {
-  const ViewerScreen({super.key, required this.path, required this.name, this.doneTitle});
+  const ViewerScreen({super.key, required this.path, required this.name, this.doneTitle, this.searchFor, this.startPage});
   final String path;
   final String name;
   /// لو موجود: تظهر شاشة النجاح فور فتح الملف (بعد التوقيع أو تعديل الصفحات)
   final String? doneTitle;
+
+  /// من «البحث في كل الملفات»: يفتح على الصفحة ويُظهر الكلمة
+  final String? searchFor;
+  final int? startPage;
 
   @override
   State<ViewerScreen> createState() => _ViewerScreenState();
@@ -168,6 +173,13 @@ class _ViewerScreenState extends State<ViewerScreen> {
         .push<(String, String)>(MaterialPageRoute(builder: (_) => ConvertScreen(path: widget.path, name: widget.name)));
     if (r == null || !mounted) return;
     FileActions.open(context, r.$1, r.$2);
+  }
+
+  Future<void> _stamp() async {
+    final r = await Navigator.of(context, rootNavigator: isComputer)
+        .push<(String, String)>(MaterialPageRoute(builder: (_) => StampScreen(path: widget.path, name: widget.name)));
+    if (r == null || !mounted) return;
+    await showDoneSheet(context, path: r.$1, name: r.$2, title: 'تم حفظ النسخة');
   }
 
   Future<void> _split() async {
@@ -563,6 +575,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
             if (v == 'compress') _compress();
             if (v == 'split') _split();
             if (v == 'convert') _convert();
+            if (v == 'stamp') _stamp();
             if (v == 'unlock') _unlock();
           },
           itemBuilder: (_) => [
@@ -570,6 +583,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
             if (Reminders.supported)
               const PopupMenuItem(value: 'remind', child: ListTile(leading: Icon(Icons.alarm_add), title: Text('ذكّرني بهذا الملف'))),
             const PopupMenuItem(value: 'convert', child: ListTile(leading: Icon(Icons.transform), title: Text('تحويل إلى Word أو Markdown أو LaTeX'))),
+            const PopupMenuItem(value: 'stamp', child: ListTile(leading: Icon(Icons.branding_watermark_outlined), title: Text('علامة مائية وأرقام صفحات'))),
             const PopupMenuItem(value: 'compress', child: ListTile(leading: Icon(Icons.compress), title: Text('تصغير حجم الملف'))),
             const PopupMenuItem(value: 'split', child: ListTile(leading: Icon(Icons.call_split), title: Text('تقسيم الملف'))),
             if (_protected)
@@ -604,9 +618,15 @@ class _ViewerScreenState extends State<ViewerScreen> {
                 _pageCount = document.pages.length;
                 _doc = document;
               });
-              final last = prefs.lastPageOf(widget.path);
+              final last = widget.startPage ?? prefs.lastPageOf(widget.path);
               if (last > 1 && last <= document.pages.length) {
                 controller.goToPage(pageNumber: last);
+              }
+              final q = widget.searchFor;
+              if (q != null && q.trim().isNotEmpty) {
+                setState(() => _searching = true);
+                _searchField.text = q;
+                _searcher.startTextSearch(q.trim(), caseInsensitive: true, goToFirstMatch: false);
               }
             },
             onPageChanged: (p) {
