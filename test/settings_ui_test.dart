@@ -53,9 +53,12 @@ void main() {
     tester.view.devicePixelRatio = 2.5;
     await _shot(tester, const SettingsScreen(), '/tmp/settings.png');
     expect(find.text('قفل التطبيق بالبصمة'), findsOneWidget);
-    expect(find.text('البحث عن تحديث', skipOffstage: false), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('البحث عن تحديث'), 300);
+    expect(find.text('الفيديو التعريفي'), findsOneWidget);
+    expect(find.text('البحث عن تحديث'), findsOneWidget);
     await _shot(tester, const AboutScreen(), '/tmp/about.png');
     expect(find.text('الإصدار 1.2.0 (5)'), findsOneWidget);
+    expect(find.text('تعرّف على البرنامج في دقيقة'), findsOneWidget);
     await _shot(tester, const HomeScreen(), '/tmp/home_trial.png');
     expect(find.text('مجاني بالكامل • بلا إعلانات'), findsOneWidget);
     expect(find.text('وقّع مستندًا'), findsOneWidget);

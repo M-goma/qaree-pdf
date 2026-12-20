@@ -1,7 +1,6 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../editor/signature_store.dart';
 import '../platform/env.dart';
@@ -12,6 +11,7 @@ import '../main.dart';
 import '../services/update_service.dart';
 import '../ui/app_theme.dart';
 import '../ui/developer_card.dart';
+import 'intro_video.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -209,6 +209,12 @@ class SettingsScreen extends StatelessWidget {
             ),
             const _Header('التطبيق'),
             ListTile(
+              leading: const Icon(Icons.smart_display_outlined),
+              title: const Text('الفيديو التعريفي'),
+              subtitle: const Text('كل المميزات في دقيقة'),
+              onTap: () => openIntroVideo(context),
+            ),
+            ListTile(
               leading: const Icon(Icons.explore_outlined),
               title: const Text('الجولة التعريفية'),
               subtitle: const Text('تعرّف على أدوات التطبيق خطوة بخطوة'),
@@ -302,6 +308,8 @@ class AboutScreen extends StatelessWidget {
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 20),
+          const IntroVideoCard(),
+          const SizedBox(height: 16),
           const DeveloperCard(),
           const SizedBox(height: 16),
           if (!isWeb) FilledButton.icon(
@@ -325,12 +333,10 @@ class AboutScreen extends StatelessWidget {
                 ListTile(
                   leading: const Icon(Icons.share),
                   title: const Text('شارك التطبيق مع أصدقائك'),
-                  onTap: () => SharePlus.instance.share(
-                    ShareParams(
-                      text:
-                          'جرّب «قارئ الملفات» لقراءة PDF ووورد وإكسل وباوربوينت وتوقيعها بسهولة:\n$kStoreUrl',
-                    ),
+                  subtitle: Text(
+                    isAndroid ? 'أرسل لهم الفيديو التعريفي مع رابط التحميل' : 'أرسل لهم رابط التحميل',
                   ),
+                  onTap: shareIntroVideo,
                 ),
                 ListTile(
                   leading: const Icon(Icons.privacy_tip_outlined),

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../ui/motion.dart';
 import '../platform/env.dart';
+import 'intro_video.dart';
 
 class _Slide {
   const _Slide(this.icon, this.title, this.body, this.color);
@@ -125,7 +126,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         ..rotateY(angle),
                       child: Opacity(
                         opacity: (1 - delta.abs() * 0.6).clamp(0.0, 1.0),
-                        child: _SlideView(slide: _slides[i]),
+                        child: _SlideView(slide: _slides[i], showVideo: i == 0),
                       ),
                     );
                   },
@@ -177,8 +178,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 }
 
 class _SlideView extends StatelessWidget {
-  const _SlideView({required this.slide});
+  const _SlideView({required this.slide, this.showVideo = false});
   final _Slide slide;
+  final bool showVideo;
 
   @override
   Widget build(BuildContext context) {
@@ -224,6 +226,20 @@ class _SlideView extends StatelessWidget {
               height: 1.7,
             ),
           ),
+          if (showVideo) ...[
+            const SizedBox(height: 24),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: slide.color,
+                side: BorderSide(color: slide.color, width: 1.5),
+                minimumSize: const Size(0, 50),
+                padding: const EdgeInsets.symmetric(horizontal: 22),
+              ),
+              onPressed: () => openIntroVideo(context),
+              icon: const Icon(Icons.play_circle_fill),
+              label: const Text('شاهد الفيديو ($kIntroLength)'),
+            ),
+          ],
         ],
       ),
     );
