@@ -90,9 +90,9 @@ class _OfficeViewerScreenState extends State<OfficeViewerScreen> {
           _error = 'تعذّر عرض الملف. قد يكون تالفًا أو محميًا بكلمة مرور.';
         });
       case 'page':
-        _savePage(m);
+        _pending.add(_savePage(m));
       case 'exportDone':
-        _finishExport();
+        _finishExport((m['total'] as num?)?.toInt() ?? 0);
     }
   }
 
@@ -100,6 +100,7 @@ class _OfficeViewerScreenState extends State<OfficeViewerScreen> {
   Future<void> _exportPdf() async {
     if (!requirePro(context)) return;
     _pages.clear();
+    _pending.clear();
     setState(() {
       _exporting = true;
       _exportTotal = 0;
@@ -107,18 +108,39 @@ class _OfficeViewerScreenState extends State<OfficeViewerScreen> {
     await _web.call('exportPages');
   }
 
+  // كتابة الصفحات جارية في الخلفية؛ نحفظ ترتيبها حتى لو انتهت الكتابة بغير ترتيب
+  final List<Future<void>> _pending = [];
+  final Map<int, String> _ordered = {};
+
   Future<void> _savePage(Map<String, dynamic> m) async {
-    final p = '${await Fs.tempDir()}/office_page_${DateTime.now().microsecondsSinceEpoch}.jpg';
-    await Fs.write(p, base64Decode(m['data'] as String));
-    _pages.add(p);
+    final index = (m['index'] as num?)?.toInt() ?? _ordered.length;
     if (mounted) setState(() => _exportTotal = (m['total'] as num).toInt());
+    final p = '${await Fs.tempDir()}/office_page_${index}_${DateTime.now().microsecondsSinceEpoch}.jpg';
+    await Fs.write(p, base64Decode(m['data'] as String));
+    _ordered[index] = p;
+    _pages.add(p);
+    if (mounted) setState(() {});
   }
 
-  Future<void> _finishExport() async {
-    // ننتظر حتى تُكتب كل الصفحات
-    for (var i = 0; i < 50 && _pages.length < _exportTotal; i++) {
-      await Future.delayed(const Duration(milliseconds: 100));
+  Future<void> _finishExport(int total) async {
+    // رسالة «انتهى» قد تصل قبل أن تُكتب آخر صفحة (خاصة في ملف من صفحة واحدة)،
+    // فننتظر كل عمليات الكتابة الجارية بدل الاعتماد على العدد
+    await Future.wait(List.of(_pending));
+    final keys = _ordered.keys.toList()..sort();
+    final pages = [for (final k in keys) _ordered[k]!];
+    _ordered.clear();
+    _pending.clear();
+    if (pages.isEmpty || (total > 0 && pages.length < total)) {
+      if (!mounted) return;
+      setState(() => _exporting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذّر تحويل الملف إلى PDF، حاول مرة أخرى')),
+      );
+      return;
     }
+    _pages
+      ..clear()
+      ..addAll(pages);
     try {
       final base = widget.name.replaceAll(RegExp(r'\.[a-z]+$', caseSensitive: false), '');
       final (path, name) = await PdfTools.imagesToPdf(List.of(_pages), prefix: base);

@@ -43,6 +43,9 @@
 
   <title>قارئ الملفات</title>
   <link rel="manifest" href="manifest.json">
+  <!-- عناصر Flutter المدمجة (إطار وورد/إكسل وطبقة الأزرار فوقه) تُحسب مواضعها من اليسار؛
+       اتجاه الصفحة rtl كان يزيحها فلا تصل الضغطات للأزرار -->
+  <style>flutter-view { direction: ltr; }</style>
 </head>
 <body style="margin:0;background:#FFF8F6">
   <div id="qaree-splash" style="position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:system-ui,sans-serif;color:#5d4037">
