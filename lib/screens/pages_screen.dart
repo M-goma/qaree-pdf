@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pdfrx/pdfrx.dart';
 
@@ -18,9 +19,17 @@ class _Item {
 
 /// إدارة الصفحات: حذف، تدوير، إعادة ترتيب، واستخراج صفحات في ملف جديد
 class PagesScreen extends StatefulWidget {
-  const PagesScreen({super.key, required this.path, required this.name});
+  const PagesScreen({
+    super.key,
+    required this.path,
+    required this.name,
+    this.deleteMode = false,
+  });
   final String path;
   final String name;
+
+  /// اختيار صفحات لحذفها فقط (من «حذف صفحات ← اختيار بالصور المصغّرة»)
+  final bool deleteMode;
 
   @override
   State<PagesScreen> createState() => _PagesScreenState();
@@ -92,6 +101,8 @@ class _PagesScreenState extends State<PagesScreen> {
     );
     final name = extractOnly
         ? '$base (صفحات مستخرجة).pdf'
+        : widget.deleteMode
+        ? '$base (بعد حذف صفحات).pdf'
         : '$base (معدّل).pdf';
     setState(() => _busy = true);
     try {
@@ -118,6 +129,15 @@ class _PagesScreenState extends State<PagesScreen> {
       return;
     }
     setState(() => _items.removeWhere((e) => e.selected));
+  }
+
+  void _deleteAndSave() {
+    if (_selectedCount == _items.length) {
+      _deleteSelected();
+      return;
+    }
+    setState(() => _items.removeWhere((e) => e.selected));
+    _save(extractOnly: false);
   }
 
   void _rotateSelected() => setState(() {
@@ -158,68 +178,90 @@ class _PagesScreenState extends State<PagesScreen> {
           Navigator.pop(context);
         }
       },
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(sel > 0 ? 'محدد: $sel' : 'إدارة الصفحات'),
-          actions: [
-            if (sel > 0) ...[
-              IconButton(
-                tooltip: 'تدوير المحدد',
-                icon: const Icon(Icons.rotate_right),
-                onPressed: _rotateSelected,
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.delete): () {
+            if (_selectedCount == 0 || _busy) return;
+            widget.deleteMode ? _deleteAndSave() : _deleteSelected();
+          },
+        },
+        child: Focus(
+          autofocus: true,
+          child: Scaffold(
+            appBar: AppBar(
+              title: Text(
+                widget.deleteMode
+                    ? (sel > 0 ? 'للحذف: $sel' : 'اختر الصفحات المراد حذفها')
+                    : (sel > 0 ? 'محدد: $sel' : 'إدارة الصفحات'),
               ),
-              IconButton(
-                tooltip: 'حذف المحدد',
-                icon: const Icon(Icons.delete_outline),
-                onPressed: _deleteSelected,
-              ),
-            ],
-            IconButton(
-              tooltip: sel == _items.length ? 'إلغاء التحديد' : 'تحديد الكل',
-              icon: Icon(
-                sel == _items.length && sel > 0
-                    ? Icons.deselect
-                    : Icons.select_all,
-              ),
-              onPressed: () => setState(() {
-                final all = sel != _items.length;
-                for (final e in _items) {
-                  e.selected = all;
-                }
-              }),
-            ),
-          ],
-        ),
-        body: doc == null || _busy
-            ? const Center(child: CircularProgressIndicator())
-            : Builder(
-                builder: (context) => Column(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                      child: Text(
-                        isComputer
-                            ? 'اسحب ☰ لتغيير الترتيب • اضغط على الصفحة لتحديدها'
-                            : 'اسحب ☰ لتغيير الترتيب • المس الصفحة لتحديدها',
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.outline,
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      child: ReorderableListView.builder(
-                        padding: const EdgeInsets.all(8),
-                        itemCount: _items.length,
-                        onReorderItem: (a, b) => setState(
-                          () => _items.insert(b, _items.removeAt(a)),
-                        ),
-                        itemBuilder: (context, i) => _tile(i),
-                      ),
-                    ),
-                    _bottomBar(sel),
-                  ],
+              actions: [
+                if (sel > 0 && !widget.deleteMode) ...[
+                  IconButton(
+                    tooltip: 'تدوير المحدد',
+                    icon: const Icon(Icons.rotate_right),
+                    onPressed: _rotateSelected,
+                  ),
+                  IconButton(
+                    tooltip: 'حذف المحدد',
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: _deleteSelected,
+                  ),
+                ],
+                IconButton(
+                  tooltip: sel == _items.length
+                      ? 'إلغاء التحديد'
+                      : 'تحديد الكل',
+                  icon: Icon(
+                    sel == _items.length && sel > 0
+                        ? Icons.deselect
+                        : Icons.select_all,
+                  ),
+                  onPressed: () => setState(() {
+                    final all = sel != _items.length;
+                    for (final e in _items) {
+                      e.selected = all;
+                    }
+                  }),
                 ),
-              ),
+              ],
+            ),
+            body: doc == null || _busy
+                ? const Center(child: CircularProgressIndicator())
+                : Builder(
+                    builder: (context) => Column(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                          child: Text(
+                            widget.deleteMode
+                                ? (isComputer
+                                      ? 'اضغط على الصفحات التي تريد حذفها، ثم زر الحذف أو مفتاح Delete'
+                                      : 'المس الصفحات التي تريد حذفها، ثم زر الحذف بالأسفل')
+                                : isComputer
+                                ? 'اسحب ☰ لتغيير الترتيب • اضغط على الصفحة لتحديدها • Delete للحذف'
+                                : 'اسحب ☰ لتغيير الترتيب • المس الصفحة لتحديدها',
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.outline,
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: ReorderableListView.builder(
+                            buildDefaultDragHandles: false,
+                            padding: const EdgeInsets.all(8),
+                            itemCount: _items.length,
+                            onReorderItem: (a, b) => setState(
+                              () => _items.insert(b, _items.removeAt(a)),
+                            ),
+                            itemBuilder: (context, i) => _tile(i),
+                          ),
+                        ),
+                        _bottomBar(sel),
+                      ],
+                    ),
+                  ),
+          ),
+        ),
       ),
     );
   }
@@ -288,16 +330,19 @@ class _PagesScreenState extends State<PagesScreen> {
                   ],
                 ),
               ),
-              IconButton(
-                tooltip: 'تدوير',
-                icon: const Icon(Icons.rotate_right),
-                onPressed: () =>
-                    setState(() => it.quarter = (it.quarter + 1) % 4),
-              ),
-              ReorderableDragStartListener(
-                index: i,
-                child: const Icon(Icons.drag_handle),
-              ),
+              if (!widget.deleteMode) ...[
+                IconButton(
+                  tooltip: 'تدوير',
+                  icon: const Icon(Icons.rotate_right),
+                  onPressed: () =>
+                      setState(() => it.quarter = (it.quarter + 1) % 4),
+                ),
+                ReorderableDragStartListener(
+                  index: i,
+                  child: const Icon(Icons.drag_handle),
+                ),
+              ] else if (it.selected)
+                Icon(Icons.delete_outline, color: scheme.error),
             ],
           ),
         ),
@@ -306,6 +351,30 @@ class _PagesScreenState extends State<PagesScreen> {
   }
 
   Widget _bottomBar(int sel) {
+    if (widget.deleteMode) {
+      return SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Theme.of(context).colorScheme.onError,
+              minimumSize: const Size.fromHeight(52),
+            ),
+            onPressed: sel == 0 ? null : _deleteAndSave,
+            icon: const Icon(Icons.delete_outline),
+            label: Text(
+              sel == 0
+                  ? 'اختر صفحة أو أكثر'
+                  : sel == 1
+                  ? 'احذف صفحة واحدة واحفظ نسخة'
+                  : 'احذف $sel صفحات واحفظ نسخة',
+            ),
+          ),
+        ),
+      );
+    }
     return SafeArea(
       top: false,
       child: Padding(

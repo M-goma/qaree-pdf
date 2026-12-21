@@ -237,6 +237,26 @@ class PdfTools {
     return out;
   }
 
+  /// يحذف [pages] (أرقام تبدأ من 1) ويحفظ الباقي نسخة جديدة؛ الملف الأصلي لا يتغيّر
+  static Future<(String, String)> deletePages(
+      String sourcePath, String name, Set<int> pages, int pageCount) async {
+    final keep = [for (var i = 1; i <= pageCount; i++) if (!pages.contains(i)) (i - 1, 0)];
+    if (keep.isEmpty) throw PdfToolException('لا يمكن حذف كل الصفحات. اترك صفحة واحدة على الأقل.');
+    final base = name.replaceAll(RegExp(r'\.pdf$', caseSensitive: false), '');
+    final out = await LocalLibrary.newPath('$base (بعد حذف صفحات).pdf');
+    await rearrange(sourcePath, keep, out);
+    return (out, baseName(out));
+  }
+
+  /// يدوّر صفحة واحدة 90° مع الساعة ويحفظ نسخة جديدة
+  static Future<(String, String)> rotatePage(
+      String sourcePath, String name, int page, int pageCount) async {
+    final base = name.replaceAll(RegExp(r'\.pdf$', caseSensitive: false), '');
+    final out = await LocalLibrary.newPath('$base (معدّل).pdf');
+    await rearrange(sourcePath, [for (var i = 1; i <= pageCount; i++) (i - 1, i == page ? 1 : 0)], out);
+    return (out, baseName(out));
+  }
+
   /// يفهم نصًا مثل «1-3، 5، 7-9» → [[1,2,3],[5],[7,8,9]]
   static List<List<int>>? parseRanges(String text, int pageCount) {
     final western = text.replaceAllMapped(RegExp('[٠-٩]'), (m) => '${'٠١٢٣٤٥٦٧٨٩'.indexOf(m[0]!)}');

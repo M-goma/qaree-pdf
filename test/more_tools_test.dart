@@ -95,4 +95,34 @@ void main() {
       expect(FileNotes.of(p).single.text, 'راجع');
     });
   });
+
+  testWidgets('delete pages and rotate one page keep the original', (tester) async {
+    await tester.runAsync(() async {
+      await pdfrxInitialize();
+      final src = await PdfDocument.openFile('test/sample.pdf');
+      final n = src.pages.length;
+      final secondWidth = src.pages[1].width;
+      final secondHeight = src.pages[1].height;
+      await src.dispose();
+      expect(n, greaterThan(3));
+
+      final (del, name) = await PdfTools.deletePages('test/sample.pdf', 'كتاب.pdf', {1, 3}, n);
+      expect(name, contains('بعد حذف صفحات'));
+      final d = await PdfDocument.openFile(del);
+      expect(d.pages.length, n - 2);
+      expect(d.pages.first.width, closeTo(secondWidth, .5)); // الصفحة 2 صارت الأولى
+      await d.dispose();
+      expect(() => PdfTools.deletePages('test/sample.pdf', 'كتاب.pdf', {for (var i = 1; i <= n; i++) i}, n),
+          throwsA(isA<PdfToolException>()));
+
+      final (rot, _) = await PdfTools.rotatePage('test/sample.pdf', 'كتاب.pdf', 2, n);
+      final r = await PdfDocument.openFile(rot);
+      expect(r.pages.length, n);
+      expect(r.pages[1].width, closeTo(secondHeight, .5)); // دارت 90°
+      await r.dispose();
+      final orig = await PdfDocument.openFile('test/sample.pdf');
+      expect(orig.pages.length, n);
+      await orig.dispose();
+    });
+  });
 }
