@@ -22,13 +22,13 @@ class _MergeScreenState extends State<MergeScreen> {
     final picked = await FilePicker.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['pdf'],
+      dialogTitle: 'اختر ملفات PDF للدمج',
     );
+    // في المتصفح لا يوجد مسار للملف المختار، فنقرأ محتواه (importPicked يعالج الحالتين)
     for (final f in picked) {
-      final path = f.path;
-      if (path == null) continue;
-      final saved = await LocalLibrary.import(path, f.name);
+      final (saved, name) = await LocalLibrary.importPicked(f);
       if (!mounted) return;
-      setState(() => _files.add((saved, f.name)));
+      setState(() => _files.add((saved, name)));
     }
   }
 
